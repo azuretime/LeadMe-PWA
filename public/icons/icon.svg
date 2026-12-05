@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="40" y1="30" x2="472" y2="482" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF6F2"/>
+      <stop offset="52%" stop-color="#F5E5E7"/>
+      <stop offset="100%" stop-color="#E7D3DC"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="150" y1="120" x2="362" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#273254"/>
+      <stop offset="100%" stop-color="#192038"/>
+    </linearGradient>
+    <linearGradient id="mauve" x1="170" y1="180" x2="342" y2="332" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C28B9A"/>
+      <stop offset="100%" stop-color="#9A687A"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="124" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="176" stroke="#C28B9A" stroke-opacity="0.28" stroke-width="10"/>
+  <circle cx="256" cy="256" r="134" fill="url(#navy)"/>
+  <!-- Sound wave + guiding compass spark -->
+  <rect x="184" y="232" width="16" height="48" rx="8" fill="#F2D9DF"/>
+  <rect x="216" y="196" width="16" height="120" rx="8" fill="#FAF6F2"/>
+  <rect x="248" y="172" width="16" height="168" rx="8" fill="url(#mauve)"/>
+  <rect x="280" y="206" width="16" height="100" rx="8" fill="#FAF6F2"/>
+  <rect x="312" y="232" width="16" height="48" rx="8" fill="#F2D9DF"/>
+  <circle cx="352" cy="144" r="16" fill="#C28B9A"/>
+</svg>
