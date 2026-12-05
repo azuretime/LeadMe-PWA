@@ -114,22 +114,53 @@ class LeadMeAudioEngine {
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
 
-    const preferredNames = [
-      'Samantha',
-      'Karen',
-      'Moira',
-      'Tessa',
-      'Aria',
-      'Jenny',
-      'Google US English',
-      'Microsoft Aria',
-      'Microsoft Zira',
+    // Prioritize natural/neural warm female English voices over legacy robotic voices
+    const preferredPatterns = [
+      'ava online',
+      'emma online',
+      'aria online',
+      'jenny online',
+      'sonia online',
+      'libby online',
+      'natural',
+      'google uk english female',
+      'google us english',
+      'samantha',
+      'serena',
+      'karen',
+      'moira',
+      'tessa',
+      'fiona',
+      'sfg',
+      'tpf',
+      'aria',
+      'jenny',
+      'ava',
+      'emma',
+      'female',
     ];
-    for (const name of preferredNames) {
-      const match = voices.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+
+    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+    const pool = enVoices.length > 0 ? enVoices : voices;
+
+    for (const pattern of preferredPatterns) {
+      const match = pool.find(
+        (v) =>
+          v.name.toLowerCase().includes(pattern) &&
+          !v.name.toLowerCase().includes('espeak') &&
+          !v.name.toLowerCase().includes('david') &&
+          !v.name.toLowerCase().includes('mark') &&
+          !v.name.toLowerCase().includes('male')
+      );
       if (match) return match;
     }
-    return voices.find((v) => v.lang.startsWith('en')) ?? voices[0];
+
+    // Fallback to any non-robotic English voice before legacy Zira
+    return (
+      pool.find((v) => !v.name.toLowerCase().includes('zira')) ??
+      pool[0] ??
+      voices[0]
+    );
   }
 
   speakText(text: string, rate = 1.0, signal?: AbortSignal): Promise<void> {
@@ -153,8 +184,8 @@ class LeadMeAudioEngine {
         const utterance = new SpeechSynthesisUtterance(text);
         const voice = this.pickWarmVoice();
         if (voice) utterance.voice = voice;
-        utterance.rate = Math.min(1.8, Math.max(0.75, rate));
-        utterance.pitch = 1.02;
+        utterance.rate = Math.min(1.75, Math.max(0.75, rate * 0.96));
+        utterance.pitch = 1.0;
         utterance.volume = 0.95;
 
         let settled = false;

@@ -34,7 +34,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
   onClose,
 }) => {
   const [scope, setScope] = useState<'all' | 'remaining'>('all');
-  const [speed, setSpeed] = useState<number>(1.25);
+  const [speed, setSpeed] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [finished, setFinished] = useState<boolean>(false);
@@ -50,14 +50,6 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
     }
     return sorted;
   }, [tasks, scope]);
-
-  const estimatedSeconds = useMemo(() => {
-    const base = playlist.reduce((acc, t) => {
-      const words = (t.title + ' ' + t.voiceScript).split(/\s+/).length;
-      return acc + Math.max(7, Math.round(words / 2.6) + 2);
-    }, 0);
-    return Math.round(base / speed);
-  }, [playlist, speed]);
 
   // Reset & start smoothly when opened
   useEffect(() => {
@@ -193,8 +185,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                 Guided Day Walkthrough
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#FAF6F2] mt-0.5">
-                {userName}&rsquo;s Day in ~{Math.max(1, Math.round(estimatedSeconds / 60))}–
-                {Math.max(2, Math.ceil(estimatedSeconds / 60))} min
+                {userName}&rsquo;s Day Walkthrough
               </h2>
             </div>
 

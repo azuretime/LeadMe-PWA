@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LeadMe</string>
+    <string name="title_activity_main">LeadMe</string>
+    <string name="package_name">com.leadme.app</string>
+    <string name="custom_url_scheme">com.leadme.app</string>
+</resources>

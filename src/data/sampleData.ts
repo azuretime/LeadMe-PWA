@@ -43,8 +43,7 @@ export const SAMPLE_TASKS: DailyTask[] = [
     voiceScript:
       'I am waking up on purpose today. One glass of water, one deep breath, and I am already keeping my first promise to myself.',
     autoplay: true,
-    status: 'completed',
-    completedAt: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+    status: 'pending',
     sparks: 10,
     notes: 'Project 50 Rule 1 of 7 — Rise gently before 8:00 AM.',
   },
@@ -61,8 +60,7 @@ export const SAMPLE_TASKS: DailyTask[] = [
     voiceScript:
       'I protect my morning peace before the world asks anything of me. Warm tea, quiet breathing, and presence set my tone.',
     autoplay: true,
-    status: 'completed',
-    completedAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
+    status: 'pending',
     sparks: 15,
     notes: 'Project 50 Rule 2 of 7 — Screen-free hour just for you.',
   },
@@ -78,8 +76,7 @@ export const SAMPLE_TASKS: DailyTask[] = [
     voiceScript:
       'I let morning light wake up my energy gently. Three slow stretches remind my body that today is safe and manageable.',
     autoplay: true,
-    status: 'completed',
-    completedAt: new Date(Date.now() - 1000 * 60 * 80).toISOString(),
+    status: 'pending',
     sparks: 10,
     notes: 'Morning Routine — Open a window or step outside for natural light.',
   },
@@ -114,8 +111,7 @@ export const SAMPLE_TASKS: DailyTask[] = [
     voiceScript:
       'I do not need perfection to move my body. Stepping into my shoes and starting the first five minutes is already a huge win for me.',
     autoplay: true,
-    status: 'completed',
-    completedAt: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
+    status: 'pending',
     sparks: 20,
     notes: 'Project 50 Rule 3 of 7 — Walk, Pilates, yoga, cycling, or strength.',
   },

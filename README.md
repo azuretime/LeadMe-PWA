@@ -36,15 +36,35 @@ npm run build
 npm run preview
 ```
 
-## Packaging for Android & iOS Later (Capacitor)
+## Deploy to GCP (Firebase Hosting)
 
-LeadMe's persistence (`src/services/storageService.ts`), voice vault (`src/services/voiceVaultService.ts`), audio engine (`src/services/audioEngine.ts`), and notification helpers (`src/services/pwaService.ts`) are isolated behind clean service boundaries so you can wrap `dist/` with Capacitor later:
+LeadMe includes [firebase.json](firebase.json) preconfigured with `dist/` hosting, SPA routing, immutable asset caching, and `no-cache` headers for `sw.js` and `manifest.webmanifest`.
 
+1. Sign in to your Google account:
+   ```bash
+   npx firebase-tools login
+   ```
+2. Link your GCP / Firebase project (create one first in the [Firebase Console](https://console.firebase.google.com/) or link an existing Google Cloud project):
+   ```bash
+   npx firebase-tools use --add
+   ```
+3. Build and deploy:
+   ```bash
+   npm run deploy
+   ```
+
+## Android App (Ready-to-Use Capacitor Project + Cloud APK Build)
+
+LeadMe includes a complete native Android project in [`android/`](android/) configured with `com.leadme.app`, LeadMe launcher icons, and microphone/audio/notification permissions (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `POST_NOTIFICATIONS`).
+
+### Option A: Download Ready-to-Install `.apk` via GitHub Actions (No Android Studio Needed)
+1. Push your latest commit to `main` on GitHub.
+2. Open your repository's **Actions** tab → **Build LeadMe Android APK** → download the `LeadMe-debug-apk` artifact (`app-debug.apk`).
+3. Transfer `app-debug.apk` to your Android phone and tap to install.
+
+### Option B: Build Locally with Android Studio
 ```bash
-npm install @capacitor/core @capacitor/cli
-npx cap init LeadMe com.leadme.app --web-dir dist
-npm run build
-npx cap add android
-npx cap add ios
-npx cap sync
+npm run android:sync
+npm run android:open
 ```
+In Android Studio, click **Build → Build Bundle(s) / APK(s) → Build APK(s)** or press **Run** to install directly on a connected phone or emulator.

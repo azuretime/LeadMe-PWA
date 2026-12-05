@@ -36,5 +36,13 @@ Thumbs.db
 
 # Future Capacitor native build artifacts
 android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
 ios/App/Pods/
 ios/DerivedData/
+
+# Firebase CLI local cache
+.firebase/
+firebase-debug.log
+

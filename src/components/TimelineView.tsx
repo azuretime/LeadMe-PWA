@@ -365,7 +365,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2] px-5 py-3 text-sm font-semibold shadow-[0_12px_28px_-10px_rgba(30,39,66,0.55)] transition"
           >
             <Film className="w-4 h-4 text-[#DFB5C1]" />
-            Play My Day (1–2 min Walkthrough)
+            Play My Day · Guided Walkthrough
           </button>
 
           <button
