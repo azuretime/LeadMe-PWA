@@ -1,10 +1,12 @@
 import type {
+  AppLanguage,
   CompactDailyHabitLog,
   DailyTask,
   HabitDayOutcome,
   MonthlyHabitStats,
   MonthlyHabitSummary,
 } from '../types/leadme';
+import { formatMessage, getTranslations } from '../i18n/translations';
 import { formatTime12h } from './time';
 
 export const DAILY_LOG_RETENTION_DAYS = 90;
@@ -146,7 +148,8 @@ export function analyzeHabitEffort(
   tasks: DailyTask[],
   dailyHabitLogs: CompactDailyHabitLog[],
   monthlyHabitSummaries: MonthlyHabitSummary[],
-  activeDate: string
+  activeDate: string,
+  language: AppLanguage = 'en'
 ): HabitInsightsReport {
   // Combine past daily logs + today's live task state into per-taskId aggregates
   const statsByTask = new Map<
@@ -273,17 +276,31 @@ export function analyzeHabitEffort(
             ? 'needs-care'
             : 'steady';
 
+    const t = getTranslations(language);
+    const formattedTime = formatTime12h(task.time, language);
     let gentleSuggestion: string;
     if (effortLevel === 'anchor') {
-      gentleSuggestion = `Your natural anchor (${completionRate}% follow-through). Consider stacking a harder habit right after ${formatTime12h(task.time)}.`;
+      gentleSuggestion = formatMessage(t.habitInsights.anchorSuggestion, {
+        pct: completionRate,
+        time: formattedTime,
+      });
     } else if (acc.totalShifts >= 3) {
-      gentleSuggestion = `Shifted ${acc.totalShifts} times recently — ${formatTime12h(task.time)} may land in a low-energy pocket. Try a softer time slot or shorter duration.`;
+      gentleSuggestion = formatMessage(t.habitInsights.shiftedSuggestion, {
+        shifts: acc.totalShifts,
+        time: formattedTime,
+      });
     } else if (!task.voiceNoteId && effortLevel === 'needs-care') {
-      gentleSuggestion = `Takes extra activation energy (${completionRate}%). Recording a 10-second pep talk in your own voice can make starting feel much lighter.`;
+      gentleSuggestion = formatMessage(t.habitInsights.voiceNeededSuggestion, {
+        pct: completionRate,
+      });
     } else if (effortLevel === 'needs-care') {
-      gentleSuggestion = `Still finding its rhythm (${completionRate}%). Try shrinking it to a tiny 5-minute starter version when energy is low.`;
+      gentleSuggestion = formatMessage(t.habitInsights.lowEnergySuggestion, {
+        pct: completionRate,
+      });
     } else {
-      gentleSuggestion = `Steady momentum at ${completionRate}% follow-through. Keep honoring your pace.`;
+      gentleSuggestion = formatMessage(t.habitInsights.steadySuggestion, {
+        pct: completionRate,
+      });
     }
 
     return {

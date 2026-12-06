@@ -12,12 +12,15 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  COMPLETION_AFFIRMATIONS,
-  GENTLE_RELEASE_MESSAGES,
-  GENTLE_SHIFT_MESSAGES,
+  getCompletionAffirmations,
+  getGentleReleaseMessages,
+  getGentleShiftMessages,
+  getSampleDopamineMenu,
+  getSampleTasks,
 } from './data/sampleData';
 import type {
   ActiveTab,
+  AppLanguage,
   DailyTask,
   DopamineItem,
   LeadMeState,
@@ -25,6 +28,13 @@ import type {
   TimelineFilter,
   VoiceNoteMeta,
 } from './types/leadme';
+import {
+  formatMessage,
+  getDefaultFriendName,
+  getTranslations,
+  LANGUAGE_META,
+  LANGUAGE_OPTIONS,
+} from './i18n/translations';
 import { storageService } from './services/storageService';
 import { voiceVaultService } from './services/voiceVaultService';
 import { audioEngine } from './services/audioEngine';
@@ -49,15 +59,24 @@ import { TaskEditorModal } from './components/TaskEditorModal';
 import { GuidedDayReplay } from './components/GuidedDayReplay';
 import { ReinforcementToast, type ToastNotice } from './components/ReinforcementToast';
 
-const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'today', label: 'Today', icon: <CalendarHeart className="w-5 h-5" /> },
-  { id: 'voice', label: 'My Voice', icon: <Mic className="w-5 h-5" /> },
-  { id: 'dopamine', label: 'Dopamine', icon: <Coffee className="w-5 h-5" /> },
-  { id: 'progress', label: 'Progress', icon: <BarChart3 className="w-5 h-5" /> },
-];
+const NAV_ICONS: Record<ActiveTab, React.ReactNode> = {
+  today: <CalendarHeart className="w-5 h-5" />,
+  voice: <Mic className="w-5 h-5" />,
+  dopamine: <Coffee className="w-5 h-5" />,
+  progress: <BarChart3 className="w-5 h-5" />,
+};
 
 export default function App() {
   const [state, setState] = useState<LeadMeState>(() => storageService.loadState());
+  const language = state.preferences.language ?? 'en';
+  const t = getTranslations(language);
+
+  const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'today', label: t.nav.today, icon: NAV_ICONS.today },
+    { id: 'voice', label: t.nav.voice, icon: NAV_ICONS.voice },
+    { id: 'dopamine', label: t.nav.dopamine, icon: NAV_ICONS.dopamine },
+    { id: 'progress', label: t.nav.progress, icon: NAV_ICONS.progress },
+  ];
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [editingTask, setEditingTask] = useState<DailyTask | null>(null);
   const [newTaskContext, setNewTaskContext] = useState<{
@@ -77,6 +96,12 @@ export default function App() {
   useEffect(() => {
     storageService.saveState(state);
   }, [state]);
+
+  // Sync audioEngine speech language and document <html lang="...">
+  useEffect(() => {
+    audioEngine.setLanguage(language);
+    document.documentElement.lang = LANGUAGE_META[language].bcp47;
+  }, [language]);
 
   // Capture PWA install prompt
   useEffect(() => {
@@ -111,11 +136,12 @@ export default function App() {
       showToast(
         {
           variant: 'reminder',
-          title: isScheduledAutoplay
-            ? `Scheduled Voice Cue · ${formatTime12h(task.time)}`
-            : `Voice Reminder Preview · ${formatTime12h(task.time)}`,
+          title: formatMessage(
+            isScheduledAutoplay ? t.toast.scheduledVoiceCue : t.toast.voiceReminderPreview,
+            { time: formatTime12h(task.time, language) }
+          ),
           message: `"${task.voiceScript}"`,
-          actionLabel: 'Mark Step Done',
+          actionLabel: t.toast.markStepDone,
           onAction: () => {
             setState((prev) => {
               const target = prev.tasks.find((t) => t.id === task.id);
@@ -137,7 +163,10 @@ export default function App() {
       );
 
       if (isScheduledAutoplay && state.preferences.notificationsEnabled && document.hidden) {
-        sendGentleNotification(`LeadMe · ${formatTime12h(task.time)}`, `${task.title} — ${task.voiceScript}`);
+        sendGentleNotification(
+          `LeadMe · ${formatTime12h(task.time, language)}`,
+          `${task.title} — ${task.voiceScript}`
+        );
       }
 
       await audioEngine.playTaskGuidance(task, {
@@ -145,15 +174,20 @@ export default function App() {
         chimeVariant: 'reminder',
         includeTimeIntro: true,
         rate: state.preferences.preferredSpeechRate,
+        lang: language,
       });
 
       setPlayingTaskId((curr) => (curr === task.id ? null : curr));
     },
     [
+      language,
       showToast,
       state.preferences.chimeEnabled,
       state.preferences.notificationsEnabled,
       state.preferences.preferredSpeechRate,
+      t.toast.markStepDone,
+      t.toast.scheduledVoiceCue,
+      t.toast.voiceReminderPreview,
     ]
   );
 
@@ -200,8 +234,8 @@ export default function App() {
       setInstallPrompt(null);
       showToast({
         variant: 'celebrate',
-        title: 'LeadMe Installed',
-        message: 'Your calm voice companion is now ready right from your home screen or desktop.',
+        title: t.toast.leadMeInstalledTitle,
+        message: t.toast.leadMeInstalledMessage,
       });
     }
   };
@@ -215,16 +249,15 @@ export default function App() {
       }
       showToast({
         variant: 'celebrate',
-        title: 'Voice Companion Active',
-        message:
-          'Audio is unlocked for this session. Scheduled tasks with the bell icon will play your reminder and voice message right on time.',
+        title: t.toast.companionActiveTitle,
+        message: t.toast.companionActiveMessage,
       });
     } else {
       audioEngine.stopAllPlayback();
       showToast({
         variant: 'gentle',
-        title: 'Voice Companion Paused',
-        message: 'Autoplay reminders are resting quietly. You can still tap Play Voice anytime.',
+        title: t.toast.companionPausedTitle,
+        message: t.toast.companionPausedMessage,
       });
     }
 
@@ -264,13 +297,18 @@ export default function App() {
       if (state.preferences.chimeEnabled) {
         void audioEngine.playGentleChime('complete');
       }
-      const message = pickPersonalizedMessage(COMPLETION_AFFIRMATIONS, state.preferences.name);
+      const message = pickPersonalizedMessage(
+        getCompletionAffirmations(language),
+        state.preferences.name,
+        {},
+        language
+      );
       showToast({
         variant: 'celebrate',
-        title: 'Gentle Win Celebrated',
+        title: t.toast.gentleWinTitle,
         message,
         sparksDelta: task.sparks,
-        actionLabel: 'Visit Dopamine Menu',
+        actionLabel: t.toast.visitDopamineMenu,
         onAction: () => setActiveTab('dopamine'),
       });
     }
@@ -290,10 +328,13 @@ export default function App() {
     }));
     showToast({
       variant: 'gentle',
-      title: 'Paced With Kindness',
-      message: pickPersonalizedMessage(GENTLE_SHIFT_MESSAGES, state.preferences.name, {
-        time: formatTime12h(newTime),
-      }),
+      title: t.toast.pacedWithKindnessTitle,
+      message: pickPersonalizedMessage(
+        getGentleShiftMessages(language),
+        state.preferences.name,
+        { time: formatTime12h(newTime, language) },
+        language
+      ),
     });
   };
 
@@ -317,14 +358,21 @@ export default function App() {
     if (resetsStrictProject50) {
       showToast({
         variant: 'gentle',
-        title: 'Fresh Start at Day 1 · Zero Guilt',
-        message: `Released gently, ${state.preferences.name}. Under Project 50’s strict rule, your tracker restarts cleanly at Day 1—every fresh start builds deeper self-trust.`,
+        title: t.toast.p50FreshStartTitle,
+        message: formatMessage(t.toast.p50FreshStartMessage, {
+          name: state.preferences.name || getDefaultFriendName(language),
+        }),
       });
     } else {
       showToast({
         variant: 'gentle',
-        title: 'Released Without Guilt',
-        message: pickPersonalizedMessage(GENTLE_RELEASE_MESSAGES, state.preferences.name),
+        title: t.toast.releasedWithoutGuiltTitle,
+        message: pickPersonalizedMessage(
+          getGentleReleaseMessages(language),
+          state.preferences.name,
+          {},
+          language
+        ),
       });
     }
   };
@@ -363,6 +411,7 @@ export default function App() {
       chimeVariant: 'reminder',
       includeTimeIntro: false,
       rate: state.preferences.preferredSpeechRate,
+      lang: language,
     });
     setPlayingTaskId((curr) => (curr === task.id ? null : curr));
   };
@@ -379,8 +428,11 @@ export default function App() {
     });
     showToast({
       variant: 'celebrate',
-      title: 'Intention Saved',
-      message: `"${saved.title}" is softly scheduled for ${formatTime12h(saved.time)}.`,
+      title: t.toast.intentionSavedTitle,
+      message: formatMessage(t.toast.intentionSavedMessage, {
+        title: saved.title,
+        time: formatTime12h(saved.time, language),
+      }),
     });
   };
 
@@ -419,8 +471,8 @@ export default function App() {
     if (target && voiceId) {
       showToast({
         variant: 'celebrate',
-        title: 'Personal Voice Linked',
-        message: `Your own voice will now guide "${target.title}".`,
+        title: t.toast.personalVoiceLinkedTitle,
+        message: formatMessage(t.toast.personalVoiceLinkedMessage, { title: target.title }),
       });
     }
   };
@@ -438,8 +490,13 @@ export default function App() {
     });
     showToast({
       variant: 'celebrate',
-      title: `${item.emoji} Enjoying ${item.title}`,
-      message: `Guilt-free recharge started, ${state.preferences.name}. Let yourself soak in every minute.`,
+      title: formatMessage(t.toast.enjoyingDopamineTitle, {
+        emoji: item.emoji,
+        title: item.title,
+      }),
+      message: formatMessage(t.toast.enjoyingDopamineMessage, {
+        name: state.preferences.name || getDefaultFriendName(language),
+      }),
     });
   };
 
@@ -452,19 +509,24 @@ export default function App() {
       durationMinutes: item.durationMinutes,
       routine: 'daytime',
       category: 'rest',
-      reminderPrompt: `It is ${formatTime12h(nextSlot)} — time for your planned recharge break.`,
+      reminderPrompt: formatMessage(t.toast.dopamineTaskReminder, {
+        time: formatTime12h(nextSlot, language),
+      }),
       voiceScript: item.voiceEncouragement,
       autoplay: true,
       status: 'pending',
       sparks: 5,
-      notes: 'Added from your Dopamine Menu',
+      notes: t.toast.dopamineTaskNote,
     };
     setState((prev) => ({ ...prev, tasks: [...prev.tasks, newTask] }));
     showToast({
       variant: 'celebrate',
-      title: 'Recharge Scheduled',
-      message: `Tucked "${item.title}" onto today’s timeline at ${formatTime12h(nextSlot)}.`,
-      actionLabel: 'View Timeline',
+      title: t.toast.rechargeScheduledTitle,
+      message: formatMessage(t.toast.rechargeScheduledMessage, {
+        title: item.title,
+        time: formatTime12h(nextSlot, language),
+      }),
+      actionLabel: t.toast.viewTimeline,
       onAction: () => setActiveTab('today'),
     });
   };
@@ -478,10 +540,10 @@ export default function App() {
       }));
       showToast({
         variant: granted ? 'celebrate' : 'gentle',
-        title: granted ? 'Gentle Alerts Ready' : 'Browser Notifications Off',
+        title: granted ? t.toast.gentleAlertsReadyTitle : t.toast.browserNotificationsOffTitle,
         message: granted
-          ? 'LeadMe can softly nudge you when the tab is minimized.'
-          : 'Your browser blocked notifications — in-app voice reminders still work beautifully.',
+          ? t.toast.gentleAlertsReadyMessage
+          : t.toast.browserNotificationsOffMessage,
       });
     } else {
       setState((prev) => ({
@@ -534,11 +596,16 @@ export default function App() {
     }
     showToast({
       variant: 'celebrate',
-      title: `Project 50 · Day ${completedDay} Complete!`,
+      title: formatMessage(t.toast.p50DayCompleteTitle, { day: completedDay }),
       message:
         completedDay >= 50
-          ? `You kept all 7 promises for 50 straight days, ${state.preferences.name}. Truly extraordinary self-trust.`
-          : `All 7 rules kept, ${state.preferences.name}! You’ve unlocked Day ${completedDay + 1} of 50.`,
+          ? formatMessage(t.toast.p50Day50CompleteMessage, {
+              name: state.preferences.name || getDefaultFriendName(language),
+            })
+          : formatMessage(t.toast.p50DayNextMessage, {
+              name: state.preferences.name || getDefaultFriendName(language),
+              nextDay: completedDay + 1,
+            }),
     });
   };
 
@@ -553,19 +620,108 @@ export default function App() {
     }));
     showToast({
       variant: 'gentle',
-      title: 'Project 50 · Fresh Day 1',
-      message: `Restarting at Day 1 isn’t failure, ${state.preferences.name}—it’s choosing to keep showing up with honesty and kindness.`,
+      title: t.toast.p50RestartTitle,
+      message: formatMessage(t.toast.p50RestartMessage, {
+        name: state.preferences.name || getDefaultFriendName(language),
+      }),
+    });
+  };
+
+  const handleChangeLanguage = (nextLang: AppLanguage) => {
+    if (nextLang === language) return;
+    audioEngine.stopAllPlayback();
+    audioEngine.setLanguage(nextLang);
+    document.documentElement.lang = LANGUAGE_META[nextLang].bcp47;
+
+    setState((prev) => {
+      const prevLang = prev.preferences.language ?? 'en';
+      const prevTaskMap = new Map(getSampleTasks(prevLang).map((item) => [item.id, item]));
+      const nextTaskMap = new Map(getSampleTasks(nextLang).map((item) => [item.id, item]));
+      const prevDopamineMap = new Map(
+        getSampleDopamineMenu(prevLang).map((item) => [item.id, item])
+      );
+      const nextDopamineMap = new Map(
+        getSampleDopamineMenu(nextLang).map((item) => [item.id, item])
+      );
+
+      const defaultNames = new Set([
+        getDefaultFriendName('en'),
+        getDefaultFriendName('zh-CN'),
+        getDefaultFriendName('zh-TW'),
+      ]);
+      const nextName = defaultNames.has(prev.preferences.name.trim())
+        ? getDefaultFriendName(nextLang)
+        : prev.preferences.name;
+
+      const localizedTasks = prev.tasks.map((task) => {
+        const prevSample = prevTaskMap.get(task.id);
+        const nextSample = nextTaskMap.get(task.id);
+        if (!prevSample || !nextSample) return task;
+        return {
+          ...task,
+          title: task.title === prevSample.title ? nextSample.title : task.title,
+          reminderPrompt:
+            task.reminderPrompt === prevSample.reminderPrompt
+              ? nextSample.reminderPrompt
+              : task.reminderPrompt,
+          voiceScript:
+            task.voiceScript === prevSample.voiceScript ? nextSample.voiceScript : task.voiceScript,
+          notes:
+            (task.notes ?? '') === (prevSample.notes ?? '') ? nextSample.notes : task.notes,
+        };
+      });
+
+      const localizedDopamine = prev.dopamineMenu.map((item) => {
+        const prevSample = prevDopamineMap.get(item.id);
+        const nextSample = nextDopamineMap.get(item.id);
+        if (!prevSample || !nextSample) return item;
+        return {
+          ...item,
+          title: item.title === prevSample.title ? nextSample.title : item.title,
+          description:
+            item.description === prevSample.description
+              ? nextSample.description
+              : item.description,
+          voiceEncouragement:
+            item.voiceEncouragement === prevSample.voiceEncouragement
+              ? nextSample.voiceEncouragement
+              : item.voiceEncouragement,
+        };
+      });
+
+      return {
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          name: nextName,
+          language: nextLang,
+        },
+        tasks: localizedTasks,
+        dopamineMenu: localizedDopamine,
+      };
     });
   };
 
   const handleResetSample = () => {
     audioEngine.stopAllPlayback();
-    const fresh = storageService.resetToSample();
+    const fresh = storageService.resetToSample(language);
     setState(fresh);
     showToast({
       variant: 'gentle',
-      title: 'Fresh Sample Day Restored',
-      message: 'Project 50, Morning & Night routines, and your Dopamine Menu are ready to explore.',
+      title: t.toast.sampleRestoredTitle,
+      message: t.toast.sampleRestoredMessage,
+    });
+  };
+
+  const handleResetAllData = async () => {
+    audioEngine.stopAllPlayback();
+    await voiceVaultService.clearAll();
+    const fresh = storageService.resetAllData(language);
+    setState(fresh);
+    showToast({
+      variant: 'gentle',
+      title: t.toast.resetAllDoneTitle,
+      message: t.toast.resetAllDoneMessage,
     });
   };
 
@@ -585,13 +741,13 @@ export default function App() {
               <p className="font-display text-2xl font-bold text-[#1E2742] leading-none">
                 LeadMe
               </p>
-              <p className="text-[11px] text-[#825364] mt-0.5">Your Voice Companion</p>
+              <p className="text-[11px] text-[#825364] mt-0.5">{t.nav.brandSubtitle}</p>
             </div>
           </div>
 
           {/* Primary Nav */}
-          <nav className="space-y-1.5" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => {
+          <nav className="space-y-1.5" aria-label={t.nav.mainNavAria}>
+            {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
@@ -626,7 +782,7 @@ export default function App() {
           {/* Desktop Quick Actions */}
           <div className="rounded-3xl bg-[#FCF4F6] border border-[#EED4DB] p-4 space-y-2.5">
             <p className="text-[10px] uppercase tracking-[0.18em] font-semibold text-[#9E6C7D]">
-              Quick Sanctuary Actions
+              {t.nav.quickActionsTitle}
             </p>
             <button
               type="button"
@@ -636,7 +792,7 @@ export default function App() {
               }}
               className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2] px-4 py-2.5 text-xs font-semibold transition"
             >
-              <Film className="w-3.5 h-3.5 text-[#DFB5C1]" /> Play My Day
+              <Film className="w-3.5 h-3.5 text-[#DFB5C1]" /> {t.nav.playMyDay}
             </button>
             <button
               type="button"
@@ -646,13 +802,37 @@ export default function App() {
               }}
               className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-white border border-[#DFB5C1] hover:bg-[#F7E6EA] text-[#1E2742] px-4 py-2.5 text-xs font-semibold transition"
             >
-              <Plus className="w-3.5 h-3.5 text-[#9E6C7D]" /> New Daily Intention
+              <Plus className="w-3.5 h-3.5 text-[#9E6C7D]" /> {t.nav.newDailyIntention}
             </button>
           </div>
         </div>
 
-        {/* Bottom Companion & Install Status */}
+        {/* Bottom Language Pill, Companion & Install Status */}
         <div className="space-y-2.5">
+          <div
+            className="grid grid-cols-3 gap-1 rounded-2xl bg-[#FCF4F6] border border-[#EED4DB] p-1"
+            role="group"
+            aria-label={t.settings.languageTitle}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => handleChangeLanguage(opt.code)}
+                  className={`rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'bg-[#1E2742] text-[#FAF6F2] shadow-sm'
+                      : 'text-[#683F4E] hover:bg-white/70'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={handleToggleCompanion}
@@ -665,8 +845,8 @@ export default function App() {
             <Radio className="w-4 h-4 shrink-0" />
             <span className="truncate">
               {state.preferences.companionActive
-                ? 'Autoplay Companion On'
-                : 'Enable Voice Autoplay'}
+                ? t.nav.autoplayCompanionOn
+                : t.nav.enableVoiceAutoplay}
             </span>
           </button>
 
@@ -676,30 +856,52 @@ export default function App() {
               onClick={handleInstallPwa}
               className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F7E6EA] hover:bg-[#EED4DB] text-[#683F4E] px-3.5 py-2.5 text-xs font-semibold transition"
             >
-              <Download className="w-3.5 h-3.5" /> Install LeadMe App
+              <Download className="w-3.5 h-3.5" /> {t.nav.installLeadMeApp}
             </button>
           )}
         </div>
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 glass-nav border-b px-4 py-3 flex items-center justify-between">
+      <header className="lg:hidden sticky top-0 z-30 pt-safe pb-3 px-4 bg-[#FDFBF9]/95 backdrop-blur-xl border-b border-[#9E6C7D]/16 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/icons/icon.svg" alt="LeadMe" className="w-8 h-8 rounded-xl" />
           <div>
             <p className="font-display text-xl font-bold text-[#1E2742] leading-none">LeadMe</p>
-            <p className="text-[10px] text-[#825364]">Powered by your voice</p>
+            <p className="text-[10px] text-[#825364]">{t.nav.mobileBrandSubtitle}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <div
+            className="inline-flex items-center rounded-full bg-[#FCF4F6] border border-[#EED4DB] p-0.5"
+            role="group"
+            aria-label={t.settings.languageTitle}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => handleChangeLanguage(opt.code)}
+                  className={`rounded-full px-2 py-1 text-[10px] font-bold transition ${
+                    active ? 'bg-[#1E2742] text-[#FAF6F2]' : 'text-[#683F4E]'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
           {installPrompt && (
             <button
               type="button"
               onClick={handleInstallPwa}
               className="inline-flex items-center gap-1 rounded-full bg-[#F7E6EA] text-[#683F4E] px-3 py-1.5 text-[11px] font-semibold"
             >
-              <Download className="w-3 h-3" /> Install
+              <Download className="w-3 h-3" /> {t.nav.installShort}
             </button>
           )}
           <button
@@ -708,7 +910,7 @@ export default function App() {
               setEditingTask(null);
               setIsTaskModalOpen(true);
             }}
-            aria-label="Add task"
+            aria-label={t.nav.addTaskAria}
             className="w-9 h-9 rounded-full bg-[#1E2742] text-[#FAF6F2] flex items-center justify-center shadow-sm"
           >
             <Plus className="w-4 h-4" />
@@ -784,6 +986,7 @@ export default function App() {
                   voiceNotes={state.voiceNotes}
                   tasks={state.tasks}
                   userName={state.preferences.name}
+                  language={language}
                   onSaveVoiceNote={handleSaveVoiceNote}
                   onDeleteVoiceNote={handleDeleteVoiceNote}
                   onAssignVoiceToTask={handleAssignVoiceToTask}
@@ -795,6 +998,7 @@ export default function App() {
                   items={state.dopamineMenu}
                   sparkBalance={state.sparkBalance}
                   userName={state.preferences.name}
+                  language={language}
                   onEnjoyItem={handleEnjoyDopamineItem}
                   onAddItem={(item) =>
                     setState((prev) => ({
@@ -827,6 +1031,7 @@ export default function App() {
                     setIsTaskModalOpen(true);
                   }}
                   onOpenVoiceStudio={() => setActiveTab('voice')}
+                  onChangeLanguage={handleChangeLanguage}
                   onToggleChime={() =>
                     setState((prev) => ({
                       ...prev,
@@ -838,6 +1043,7 @@ export default function App() {
                   }
                   onToggleNotifications={handleToggleNotifications}
                   onResetSampleData={handleResetSample}
+                  onResetAllData={handleResetAllData}
                 />
               )}
             </motion.div>
@@ -847,23 +1053,25 @@ export default function App() {
 
       {/* Mobile Bottom Glass Nav */}
       <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-nav border-t px-3 pt-2 pb-safe"
+        aria-label={t.nav.mobileNavAria}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-nav border-t px-2 pt-2 pb-safe"
       >
         <div className="max-w-md mx-auto grid grid-cols-4 gap-1">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-2xl transition ${
+                className={`min-w-0 flex flex-col items-center justify-center gap-1 px-2 py-1.5 rounded-2xl transition ${
                   active ? 'bg-[#1E2742] text-[#FAF6F2]' : 'text-[#825364]'
                 }`}
               >
                 <span className={active ? 'text-[#DFB5C1]' : ''}>{item.icon}</span>
-                <span className="text-[10px] font-semibold">{item.label}</span>
+                <span className="text-[10px] font-semibold truncate max-w-full leading-tight">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -877,6 +1085,7 @@ export default function App() {
         defaultRoutine={newTaskContext.routine}
         defaultIsProject50={newTaskContext.isProject50}
         voiceNotes={state.voiceNotes}
+        language={language}
         onClose={() => {
           setIsTaskModalOpen(false);
           setEditingTask(null);
@@ -894,11 +1103,12 @@ export default function App() {
         )}
         userName={state.preferences.name}
         chimeEnabled={state.preferences.chimeEnabled}
+        language={language}
         onClose={() => setIsCinemaOpen(false)}
       />
 
       {/* Gentle Positive Reinforcement & Scheduled Reminder Toast */}
-      <ReinforcementToast notice={notice} onDismiss={() => setNotice(null)} />
+      <ReinforcementToast notice={notice} language={language} onDismiss={() => setNotice(null)} />
     </div>
   );
 }

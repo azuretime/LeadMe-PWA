@@ -1,4 +1,10 @@
-import type { DailyTask, DayHistoryRecord } from '../types/leadme';
+import type { AppLanguage, DailyTask, DayHistoryRecord } from '../types/leadme';
+
+const LOCALE_MAP: Record<AppLanguage, string> = {
+  en: 'en-US',
+  'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
+};
 
 export function timeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
@@ -13,19 +19,47 @@ export function minutesToTime(totalMinutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function formatTime12h(hhmm: string): string {
-  const [hRaw, mRaw] = hhmm.split(':').map((n) => parseInt(n, 10));
-  if (Number.isNaN(hRaw) || Number.isNaN(mRaw)) return hhmm;
-  const suffix = hRaw >= 12 ? 'PM' : 'AM';
-  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
-  return `${h12}:${String(mRaw).padStart(2, '0')} ${suffix}`;
+function getChinesePeriodLabel(hour24: number): string {
+  if (hour24 < 5) return '凌晨';
+  if (hour24 < 9) return '早上';
+  if (hour24 < 12) return '上午';
+  if (hour24 === 12) return '中午';
+  if (hour24 < 18) return '下午';
+  return '晚上';
 }
 
-export function formatSpokenTime(hhmm: string): string {
+export function formatTime12h(hhmm: string, language: AppLanguage = 'en'): string {
   const [hRaw, mRaw] = hhmm.split(':').map((n) => parseInt(n, 10));
   if (Number.isNaN(hRaw) || Number.isNaN(mRaw)) return hhmm;
-  const suffix = hRaw >= 12 ? 'PM' : 'AM';
   const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+  const minStr = String(mRaw).padStart(2, '0');
+
+  if (language === 'zh-CN' || language === 'zh-TW') {
+    return `${getChinesePeriodLabel(hRaw)} ${h12}:${minStr}`;
+  }
+
+  const suffix = hRaw >= 12 ? 'PM' : 'AM';
+  return `${h12}:${minStr} ${suffix}`;
+}
+
+export function formatSpokenTime(hhmm: string, language: AppLanguage = 'en'): string {
+  const [hRaw, mRaw] = hhmm.split(':').map((n) => parseInt(n, 10));
+  if (Number.isNaN(hRaw) || Number.isNaN(mRaw)) return hhmm;
+  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+
+  if (language === 'zh-CN') {
+    const period = getChinesePeriodLabel(hRaw);
+    if (mRaw === 0) return `${period}${h12}点`;
+    return `${period}${h12}点${mRaw < 10 ? '零' : ''}${mRaw}分`;
+  }
+
+  if (language === 'zh-TW') {
+    const period = getChinesePeriodLabel(hRaw);
+    if (mRaw === 0) return `${period}${h12}點`;
+    return `${period}${h12}點${mRaw < 10 ? '零' : ''}${mRaw}分`;
+  }
+
+  const suffix = hRaw >= 12 ? 'PM' : 'AM';
   if (mRaw === 0) return `${h12} ${suffix}`;
   return `${h12} ${mRaw < 10 ? 'oh ' : ''}${mRaw} ${suffix}`;
 }
@@ -42,8 +76,14 @@ export function getNowMinutes(): number {
   return now.getHours() * 60 + now.getMinutes();
 }
 
-export function getGreetingByHour(): string {
+export function getGreetingByHour(language: AppLanguage = 'en'): string {
   const h = new Date().getHours();
+  if (language === 'zh-CN' || language === 'zh-TW') {
+    if (h < 12) return '早安';
+    if (h < 17) return '午安';
+    if (h < 21) return '晚上好';
+    return '夜深了';
+  }
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   if (h < 21) return 'Good evening';
@@ -118,19 +158,50 @@ export function computeCompassionateStreak(
   };
 }
 
-export function formatShortWeekday(dateStr: string): string {
+export function formatShortWeekday(dateStr: string, language: AppLanguage = 'en'): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, d || 1);
-  return dt.toLocaleDateString(undefined, { weekday: 'short' });
+  return dt.toLocaleDateString(LOCALE_MAP[language], { weekday: 'short' });
+}
+
+export function formatFullDate(
+  date: Date | string = new Date(),
+  language: AppLanguage = 'en'
+): string {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  if (language === 'zh-CN' || language === 'zh-TW') {
+    return dt.toLocaleDateString(LOCALE_MAP[language], {
+      month: 'long',
+      day: 'numeric',
+      weekday: 'long',
+    });
+  }
+  return dt.toLocaleDateString(LOCALE_MAP[language], {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+export function formatLocalTime(
+  date: Date = new Date(),
+  language: AppLanguage = 'en'
+): string {
+  return date.toLocaleTimeString(LOCALE_MAP[language], {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export function pickPersonalizedMessage(
   templates: string[],
   name: string,
-  extra?: Record<string, string>
+  extra?: Record<string, string>,
+  language: AppLanguage = 'en'
 ): string {
   const idx = Math.floor(Math.random() * templates.length);
-  let msg = templates[idx].replace(/\{name\}/g, name.trim() || 'friend');
+  const fallbackName = language === 'en' ? 'friend' : '朋友';
+  let msg = templates[idx].replace(/\{name\}/g, name.trim() || fallbackName);
   if (extra) {
     for (const [key, value] of Object.entries(extra)) {
       msg = msg.replace(new RegExp(`\\{${key}\\}`, 'g'), value);

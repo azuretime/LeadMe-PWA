@@ -130,8 +130,11 @@ export interface AchievementBadge {
   icon: string;
 }
 
+export type AppLanguage = 'en' | 'zh-CN' | 'zh-TW';
+
 export interface UserPreferences {
   name: string;
+  language: AppLanguage;
   project50Enabled: boolean;
   project50Day: number;
   companionActive: boolean;

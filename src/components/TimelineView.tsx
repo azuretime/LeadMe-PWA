@@ -29,6 +29,7 @@ import type {
   VoiceNoteMeta,
 } from '../types/leadme';
 import {
+  formatFullDate,
   formatTime12h,
   getGreetingByHour,
   getNowMinutes,
@@ -37,6 +38,7 @@ import {
   suggestShiftedTime,
   timeToMinutes,
 } from '../utils/time';
+import { formatMessage, getTranslations } from '../i18n/translations';
 
 interface TimelineViewProps {
   tasks: DailyTask[];
@@ -62,37 +64,13 @@ interface TimelineViewProps {
   onGoToProgress: () => void;
 }
 
-const FILTER_PILLS: { id: TimelineFilter; label: string }[] = [
-  { id: 'all', label: 'All Day' },
-  { id: 'morning', label: 'Morning' },
-  { id: 'project50', label: 'Project 50' },
-  { id: 'night', label: 'Night' },
-];
+const FILTER_IDS: TimelineFilter[] = ['all', 'morning', 'project50', 'night'];
 
-const BLOCK_META: Record<
-  'morning' | 'afternoon' | 'night' | 'project50',
-  { title: string; subtitle: string; icon: React.ReactNode }
-> = {
-  morning: {
-    title: 'Morning Ritual',
-    subtitle: 'Set a soft, grounded tone before the rush',
-    icon: <Sunrise className="w-4 h-4 text-[#9E6C7D]" />,
-  },
-  afternoon: {
-    title: 'Afternoon Flow',
-    subtitle: 'Steady momentum, one clear promise at a time',
-    icon: <Sun className="w-4 h-4 text-[#9E6C7D]" />,
-  },
-  night: {
-    title: 'Evening & Night Wind-Down',
-    subtitle: 'Celebrate small wins and soften into rest',
-    icon: <Moon className="w-4 h-4 text-[#9E6C7D]" />,
-  },
-  project50: {
-    title: 'Project 50 — 7 Daily Rules',
-    subtitle: 'All 7 pillars synced live with your All Day, Morning, and Night timelines',
-    icon: <Sparkles className="w-4 h-4 text-[#9E6C7D]" />,
-  },
+const BLOCK_ICONS: Record<'morning' | 'afternoon' | 'night' | 'project50', React.ReactNode> = {
+  morning: <Sunrise className="w-4 h-4 text-[#9E6C7D]" />,
+  afternoon: <Sun className="w-4 h-4 text-[#9E6C7D]" />,
+  night: <Moon className="w-4 h-4 text-[#9E6C7D]" />,
+  project50: <Sparkles className="w-4 h-4 text-[#9E6C7D]" />,
 };
 
 function timeBucketForAllDay(hhmm: string): 'morning' | 'afternoon' | 'night' {
@@ -125,6 +103,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   onGoToDopamine,
   onGoToProgress,
 }) => {
+  const language = preferences.language ?? 'en';
+  const t = getTranslations(language);
+
   const [filter, setFilter] = useState<TimelineFilter>('all');
   const [collapsedBlocks, setCollapsedBlocks] = useState<Record<string, boolean>>({});
   const [isEditingName, setIsEditingName] = useState(false);
@@ -235,11 +216,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     setIsEditingName(false);
   };
 
-  const todayLabel = new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
+  const todayLabel = formatFullDate(new Date(), language);
 
   // SVG progress circle math
   const ringRadius = 29;
@@ -261,14 +238,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <span>{todayLabel}</span>
               {preferences.project50Enabled && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#F7E6EA] border border-[#EED4DB] px-2.5 py-0.5 text-[11px] font-semibold text-[#683F4E]">
-                  <Sparkles className="w-3 h-3" /> Project 50 · Day {preferences.project50Day}
+                  <Sparkles className="w-3 h-3" />{' '}
+                  {formatMessage(t.timeline.project50DayBadge, {
+                    day: preferences.project50Day,
+                  })}
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1E2742] leading-tight">
-                {getGreetingByHour()},{' '}
+                {getGreetingByHour(language)},{' '}
                 {isEditingName ? (
                   <input
                     autoFocus
@@ -292,7 +272,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       setDraftName(preferences.name);
                       setIsEditingName(true);
                     }}
-                    title="Tap to personalize your name"
+                    title={t.timeline.tapToPersonalizeName}
                     className="inline-flex items-center gap-1.5 underline decoration-[#DFB5C1] decoration-2 underline-offset-4 hover:text-[#683F4E] transition"
                   >
                     {preferences.name}
@@ -303,8 +283,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
 
             <p className="text-sm text-[#39466A]/85 max-w-lg leading-relaxed">
-              Your day is a calm invitation, not a test. Follow your own encouraging voice one
-              step at a time.
+              {t.timeline.heroSubtitle}
             </p>
           </div>
 
@@ -336,14 +315,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-sm font-bold text-[#1E2742]">{completionPct}%</span>
                 <span className="text-[9px] uppercase tracking-wider text-[#825364] font-semibold">
-                  today
+                  {t.timeline.ringTodayLabel}
                 </span>
               </div>
             </div>
 
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[#1E2742]">
-                {completedCount} of {activeDenominator} steps held
+                {formatMessage(t.timeline.stepsHeld, {
+                  completed: completedCount,
+                  total: activeDenominator,
+                })}
               </p>
               <button
                 type="button"
@@ -351,7 +333,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#FCF4F6] border border-[#EED4DB] hover:bg-[#F7E6EA] px-3 py-1 text-xs font-semibold text-[#683F4E] transition"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#9E6C7D]" />
-                {sparkBalance} sparks for breaks
+                {formatMessage(t.timeline.sparksForBreaks, { count: sparkBalance })}
               </button>
             </div>
           </div>
@@ -365,7 +347,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2] px-5 py-3 text-sm font-semibold shadow-[0_12px_28px_-10px_rgba(30,39,66,0.55)] transition"
           >
             <Film className="w-4 h-4 text-[#DFB5C1]" />
-            Play My Day · Guided Walkthrough
+            {t.timeline.playMyDayWalkthrough}
           </button>
 
           <button
@@ -385,11 +367,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <Radio className="w-3.5 h-3.5" />
             {preferences.companionActive ? (
               <span>
-                Voice Companion On
-                {nextAutoplayTask ? ` · Next at ${formatTime12h(nextAutoplayTask.time)}` : ''}
+                {t.timeline.voiceCompanionOn}
+                {nextAutoplayTask
+                  ? formatMessage(t.timeline.nextAt, {
+                      time: formatTime12h(nextAutoplayTask.time, language),
+                    })
+                  : ''}
               </span>
             ) : (
-              <span>Activate Scheduled Autoplay</span>
+              <span>{t.timeline.activateScheduledAutoplay}</span>
             )}
           </button>
         </div>
@@ -398,21 +384,21 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       {/* Filter & Routine Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          {FILTER_PILLS.map((pill) => {
-            const active = filter === pill.id;
-            const count = tabCounts[pill.id];
+          {FILTER_IDS.map((pillId) => {
+            const active = filter === pillId;
+            const count = tabCounts[pillId];
             return (
               <button
-                key={pill.id}
+                key={pillId}
                 type="button"
-                onClick={() => setFilter(pill.id)}
+                onClick={() => setFilter(pillId)}
                 className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
                   active
                     ? 'bg-[#1E2742] text-[#FAF6F2] shadow-sm'
                     : 'bg-white/75 border border-[#E6D8CC] text-[#683F4E] hover:bg-[#FCF4F6]'
                 }`}
               >
-                <span>{pill.label}</span>
+                <span>{t.timeline.filters[pillId]}</span>
                 <span
                   className={`text-[10px] rounded-full px-1.5 py-0.5 ${
                     active ? 'bg-white/15 text-[#F7E6EA]' : 'bg-[#F7E6EA] text-[#825364]'
@@ -435,7 +421,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 : 'bg-white/70 border-[#E6D8CC] text-[#825364]'
             }`}
           >
-            Project 50: {preferences.project50Enabled ? 'On' : 'Off'}
+            {preferences.project50Enabled
+              ? t.timeline.project50ToggleOn
+              : t.timeline.project50ToggleOff}
           </button>
 
           <button
@@ -443,7 +431,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             onClick={() => onOpenNewTask(filter)}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#9E6C7D] hover:bg-[#825364] text-white px-4 py-2 text-xs font-semibold shadow-sm transition"
           >
-            <Plus className="w-3.5 h-3.5" /> Add Task
+            <Plus className="w-3.5 h-3.5" /> {t.timeline.addTask}
           </button>
         </div>
       </div>
@@ -454,23 +442,26 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-[#1E2742] text-[#FAF6F2] px-2.5 py-0.5 text-[11px] font-semibold">
-                <Sparkles className="w-3 h-3 text-[#DFB5C1]" /> Day {preferences.project50Day} of 50
+                <Sparkles className="w-3 h-3 text-[#DFB5C1]" />{' '}
+                {formatMessage(t.timeline.p50SummaryDayOf50, {
+                  day: preferences.project50Day,
+                })}
               </span>
               <span className="text-xs font-semibold text-[#683F4E]">
-                {project50CompletedToday} of {project50Tasks.length} rules completed today
+                {formatMessage(t.timeline.p50SummaryRulesToday, {
+                  done: project50CompletedToday,
+                  total: project50Tasks.length,
+                })}
               </span>
             </div>
-            <p className="text-xs text-[#39466A]/85">
-              Strict rule: complete all 7 rules daily to advance; missing a rule gently restarts at
-              Day 1. Every card stays synced across Morning, Night, and All Day.
-            </p>
+            <p className="text-xs text-[#39466A]/85">{t.timeline.p50SummaryStrictDesc}</p>
           </div>
           <button
             type="button"
             onClick={onGoToProgress}
             className="shrink-0 rounded-full bg-[#FCF4F6] border border-[#DFB5C1] hover:bg-[#F7E6EA] px-4 py-2 text-xs font-semibold text-[#1E2742] transition"
           >
-            Open 50-Day Tracker →
+            {t.timeline.open50DayTracker}
           </button>
         </div>
       )}
@@ -479,23 +470,21 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       {groupedSections.length === 0 ? (
         <div className="glass-card rounded-[28px] p-10 text-center space-y-3">
           <Feather className="w-7 h-7 text-[#9E6C7D] mx-auto" />
-          <p className="font-display text-2xl text-[#1E2742]">A spacious, quiet canvas</p>
-          <p className="text-sm text-[#683F4E]/80 max-w-md mx-auto">
-            No tasks match this filter yet. Add a gentle intention or turn on the Project 50 sample
-            routine.
-          </p>
+          <p className="font-display text-2xl text-[#1E2742]">{t.timeline.emptyTitle}</p>
+          <p className="text-sm text-[#683F4E]/80 max-w-md mx-auto">{t.timeline.emptySubtitle}</p>
           <button
             type="button"
             onClick={() => onOpenNewTask(filter)}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#1E2742] text-[#FAF6F2] px-5 py-2.5 text-xs font-semibold"
           >
-            <Plus className="w-3.5 h-3.5" /> Create Your First Step
+            <Plus className="w-3.5 h-3.5" /> {t.timeline.createFirstStep}
           </button>
         </div>
       ) : (
         <div className="space-y-5">
           {groupedSections.map(({ key, items }) => {
-            const meta = BLOCK_META[key];
+            const meta = t.timeline.blocks[key];
+            const blockIcon = BLOCK_ICONS[key];
             const isCollapsed = Boolean(collapsedBlocks[key]);
             const blockDone = items.filter((t) => t.status === 'completed').length;
 
@@ -509,7 +498,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 >
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-[#F7E6EA] border border-[#EED4DB] flex items-center justify-center">
-                      {meta.icon}
+                      {blockIcon}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -591,11 +580,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 onClick={() =>
                                   isReleased ? onRestoreTask(task) : onToggleComplete(task)
                                 }
-                                aria-label={
+                                aria-label={formatMessage(
                                   isCompleted
-                                    ? `Mark ${task.title} as pending`
-                                    : `Complete ${task.title}`
-                                }
+                                    ? t.timeline.markPendingAria
+                                    : t.timeline.completeTaskAria,
+                                  { title: task.title }
+                                )}
                                 className={`mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
                                   isCompleted
                                     ? 'bg-[#5F8B72] border-[#5F8B72] text-white scale-105'
@@ -614,25 +604,30 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="inline-flex items-center gap-1 rounded-full bg-[#F7E6EA] text-[#683F4E] px-2.5 py-0.5 text-[11px] font-bold">
                                       <Clock className="w-3 h-3" />
-                                      {formatTime12h(task.time)}
+                                      {formatTime12h(task.time, language)}
                                     </span>
                                     <span className="text-[11px] font-medium text-[#825364]/80">
-                                      {task.durationMinutes}m
+                                      {task.durationMinutes}
+                                      {t.common.minutesShort}
                                     </span>
                                     <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-[#F3EAE2] text-[#683F4E]">
-                                      {task.category}
+                                      {t.timeline.categories[task.category]}
                                     </span>
                                     {task.isProject50 && (
                                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1E2742]/8 text-[#1E2742]">
                                         {task.project50RuleNumber
-                                          ? `P50 · Rule ${task.project50RuleNumber}/7`
-                                          : 'Project 50'}
+                                          ? formatMessage(t.timeline.p50RuleBadge, {
+                                              num: task.project50RuleNumber,
+                                            })
+                                          : t.timeline.project50Label}
                                       </span>
                                     )}
                                     {filter === 'all' &&
                                       (task.routine === 'morning' || task.routine === 'night') && (
                                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FCF4F6] border border-[#EED4DB] text-[#825364]">
-                                          {task.routine === 'morning' ? 'Morning' : 'Night'}
+                                          {task.routine === 'morning'
+                                            ? t.timeline.routineTagMorning
+                                            : t.timeline.routineTagNight}
                                         </span>
                                       )}
                                     <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#9E6C7D]">
@@ -646,8 +641,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                       onClick={() => onToggleTaskAutoplay(task.id)}
                                       title={
                                         task.autoplay
-                                          ? 'Scheduled voice autoplay enabled'
-                                          : 'Scheduled voice autoplay off'
+                                          ? t.timeline.autoplayOnTitle
+                                          : t.timeline.autoplayOffTitle
                                       }
                                       className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
                                         task.autoplay
@@ -664,7 +659,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onEditTask(task)}
-                                      aria-label={`Edit ${task.title}`}
+                                      aria-label={formatMessage(t.timeline.editTaskAria, {
+                                        title: task.title,
+                                      })}
                                       className="w-7 h-7 rounded-full text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
                                     >
                                       <Edit3 className="w-3.5 h-3.5" />
@@ -697,12 +694,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                         {linkedVoice ? (
                                           <>
                                             <Mic className="w-3 h-3" />
-                                            Your Recorded Voice · {linkedVoice.title}
+                                            {formatMessage(t.timeline.yourRecordedVoice, {
+                                              title: linkedVoice.title,
+                                            })}
                                           </>
                                         ) : (
                                           <>
                                             <Volume2 className="w-3 h-3" />
-                                            First-Person Encouragement
+                                            {t.timeline.firstPersonEncouragement}
                                           </>
                                         )}
                                       </div>
@@ -723,11 +722,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                       >
                                         {isPlaying ? (
                                           <>
-                                            <Square className="w-3 h-3 fill-current" /> Stop
+                                            <Square className="w-3 h-3 fill-current" />{' '}
+                                            {t.common.stop}
                                           </>
                                         ) : (
                                           <>
-                                            <Play className="w-3 h-3 fill-current" /> Play Voice
+                                            <Play className="w-3 h-3 fill-current" />{' '}
+                                            {t.timeline.playVoice}
                                           </>
                                         )}
                                       </button>
@@ -735,10 +736,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onPreviewReminder(task)}
-                                        title="Preview scheduled reminder + voice now"
+                                        title={t.timeline.testCueTitle}
                                         className="rounded-full bg-white border border-[#DFB5C1] hover:bg-[#F7E6EA] px-2.5 py-1.5 text-[11px] font-medium text-[#683F4E] transition"
                                       >
-                                        Test Cue
+                                        {t.timeline.testCue}
                                       </button>
                                     </div>
                                   </div>
@@ -748,8 +749,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 {isPassed && (
                                   <div className="rounded-2xl bg-[#FCF4F6] border border-[#EED4DB] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-xs text-[#683F4E]">
-                                      Still open — no rush. Move this smoothly or release it with
-                                      kindness.
+                                      {t.timeline.stillOpenPrompt}
                                     </p>
                                     <div className="flex items-center gap-2">
                                       <button
@@ -757,14 +757,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                         onClick={() => onShiftTaskTime(task, suggestedTime)}
                                         className="rounded-full bg-white border border-[#DFB5C1] hover:bg-[#F7E6EA] px-3 py-1 text-[11px] font-semibold text-[#1E2742] transition"
                                       >
-                                        Shift to {formatTime12h(suggestedTime)}
+                                        {formatMessage(t.timeline.shiftTo, {
+                                          time: formatTime12h(suggestedTime, language),
+                                        })}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => onReleaseTask(task)}
                                         className="rounded-full px-2.5 py-1 text-[11px] font-medium text-[#825364] hover:bg-[#F7E6EA] transition"
                                       >
-                                        Release gently
+                                        {t.timeline.releaseGently}
                                       </button>
                                     </div>
                                   </div>
@@ -772,13 +774,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
                                 {isReleased && (
                                   <div className="flex items-center justify-between gap-2 text-xs text-[#825364]">
-                                    <span>Released with kindness for today.</span>
+                                    <span>{t.timeline.releasedWithKindness}</span>
                                     <button
                                       type="button"
                                       onClick={() => onRestoreTask(task)}
                                       className="underline font-semibold hover:text-[#1E2742]"
                                     >
-                                      Bring back
+                                      {t.timeline.bringBack}
                                     </button>
                                   </div>
                                 )}

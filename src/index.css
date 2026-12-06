@@ -30,6 +30,11 @@
 }
 
 @layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: #FAF6F2;
@@ -114,7 +119,11 @@
   scrollbar-width: none;
 }
 
-/* Safe area bottom padding for installed iOS/Android PWAs */
+/* Safe area top & bottom padding for installed iOS/Android PWAs */
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
 .pb-safe {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

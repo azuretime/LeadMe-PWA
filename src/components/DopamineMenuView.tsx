@@ -11,53 +11,31 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { DopamineItem, DopamineTier } from '../types/leadme';
+import type { AppLanguage, DopamineItem, DopamineTier } from '../types/leadme';
 import { audioEngine } from '../services/audioEngine';
 import { formatDurationSeconds } from '../utils/time';
+import { formatMessage, getTranslations } from '../i18n/translations';
 
 interface DopamineMenuViewProps {
   items: DopamineItem[];
   sparkBalance: number;
   userName: string;
+  language: AppLanguage;
   onEnjoyItem: (item: DopamineItem) => void;
   onAddItem: (item: DopamineItem) => void;
   onScheduleItemToday: (item: DopamineItem) => void;
 }
 
-const TIER_META: Record<
-  DopamineTier,
-  { title: string; subtitle: string; badge: string }
-> = {
-  appetizer: {
-    title: 'Appetizers',
-    subtitle: '2–5 minute gentle boosts to shake off friction',
-    badge: 'Quick Lift',
-  },
-  main: {
-    title: 'Mains',
-    subtitle: '15–30 minute deeply nourishing recharge rituals',
-    badge: 'Deep Recharge',
-  },
-  side: {
-    title: 'Sides',
-    subtitle: 'Cozy pairings to make tedious tasks feel effortless',
-    badge: 'Task Pairing',
-  },
-  treat: {
-    title: 'Guilt-Free Treats',
-    subtitle: 'Celebratory rewards after keeping your promises',
-    badge: 'Celebration',
-  },
-};
-
 export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
   items,
   sparkBalance,
   userName,
+  language,
   onEnjoyItem,
   onAddItem,
   onScheduleItemToday,
 }) => {
+  const t = getTranslations(language);
   const [activeBreak, setActiveBreak] = useState<DopamineItem | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -91,7 +69,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
     setSecondsLeft(item.durationMinutes * 60);
     setIsTimerRunning(true);
     await audioEngine.playGentleChime('reminder');
-    await audioEngine.speakText(item.voiceEncouragement, 1.0);
+    await audioEngine.speakText(item.voiceEncouragement, 1.0, undefined, language);
   };
 
   const handleCreateItem = (e: React.FormEvent) => {
@@ -100,12 +78,13 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
     const item: DopamineItem = {
       id: `dop-${Date.now()}`,
       title: newTitle.trim(),
-      description:
-        newDesc.trim() || 'A mindful, feel-good break chosen intentionally by you.',
+      description: newDesc.trim() || t.dopamine.defaultNewDesc,
       tier: newTier,
       durationMinutes: Math.max(1, Number(newDuration) || 5),
       sparkCost: Math.max(0, Number(newSparkCost) || 10),
-      voiceEncouragement: `I earned this warm pause. Enjoying ${newTitle.trim()} refills my energy with zero guilt.`,
+      voiceEncouragement: formatMessage(t.dopamine.defaultNewVoice, {
+        title: newTitle.trim(),
+      }),
       emoji: newEmoji.trim() || '🌸',
       timesEnjoyed: 0,
     };
@@ -127,21 +106,20 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-[11px] uppercase tracking-[0.2em] font-semibold text-[#9E6C7D]">
-              Reward-Linked Dopamine Menu
+              {t.dopamine.eyebrow}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1E2742]">
-              Healthy joy, zero guilt
+              {t.dopamine.title}
             </h1>
             <p className="text-sm text-[#39466A]/85 max-w-xl leading-relaxed">
-              Every completed step earns gentle sparks to celebrate with intentional breaks,{' '}
-              {userName}. Need a lift even before earning sparks? Self-care is always open to you.
+              {formatMessage(t.dopamine.subtitle, { name: userName })}
             </p>
           </div>
 
           <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
             <div className="rounded-3xl bg-[#1E2742] text-[#FAF6F2] px-5 py-3 text-center shadow-lg">
               <div className="flex items-center justify-center gap-1.5 text-[#DFB5C1] text-[10px] uppercase tracking-widest font-semibold">
-                <Sparkles className="w-3.5 h-3.5" /> Earned Sparks
+                <Sparkles className="w-3.5 h-3.5" /> {t.dopamine.earnedSparks}
               </div>
               <p className="font-display text-3xl font-semibold leading-tight mt-0.5">
                 {sparkBalance}
@@ -153,7 +131,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
               onClick={() => setShowAddForm((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#DFB5C1] hover:bg-[#FCF4F6] px-4 py-2 text-xs font-semibold text-[#683F4E] transition"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Menu Item
+              <Plus className="w-3.5 h-3.5" /> {t.dopamine.addMenuItem}
             </button>
           </div>
         </div>
@@ -173,7 +151,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Break idea (e.g., Stretch by the balcony)"
+                placeholder={t.dopamine.newTitlePlaceholder}
                 className="rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
               />
               <div className="grid grid-cols-3 gap-2">
@@ -182,17 +160,18 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                   onChange={(e) => setNewTier(e.target.value as DopamineTier)}
                   className="col-span-2 rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
                 >
-                  <option value="appetizer">Appetizer</option>
-                  <option value="main">Main</option>
-                  <option value="side">Side</option>
-                  <option value="treat">Treat</option>
+                  {(['appetizer', 'main', 'side', 'treat'] as DopamineTier[]).map((tierKey) => (
+                    <option key={tierKey} value={tierKey}>
+                      {t.dopamine.tiers[tierKey].optionLabel}
+                    </option>
+                  ))}
                 </select>
                 <input
                   type="text"
                   value={newEmoji}
                   onChange={(e) => setNewEmoji(e.target.value)}
                   maxLength={2}
-                  aria-label="Emoji"
+                  aria-label={t.dopamine.emojiAria}
                   className="rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-center text-sm"
                 />
               </div>
@@ -200,7 +179,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                 type="text"
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
-                placeholder="Short soothing description..."
+                placeholder={t.dopamine.newDescPlaceholder}
                 className="rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742]"
               />
               <div className="flex items-center gap-2">
@@ -211,9 +190,9 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                   value={newDuration}
                   onChange={(e) => setNewDuration(Number(e.target.value))}
                   className="w-20 rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
-                  title="Minutes"
+                  title={t.common.minutesUnit}
                 />
-                <span className="text-[11px] text-[#825364]">min</span>
+                <span className="text-[11px] text-[#825364]">{t.common.minutesUnit}</span>
                 <input
                   type="number"
                   min={0}
@@ -222,14 +201,14 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                   value={newSparkCost}
                   onChange={(e) => setNewSparkCost(Number(e.target.value))}
                   className="w-20 rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
-                  title="Suggested sparks"
+                  title={t.common.sparksUnit}
                 />
-                <span className="text-[11px] text-[#825364]">sparks</span>
+                <span className="text-[11px] text-[#825364]">{t.common.sparksUnit}</span>
                 <button
                   type="submit"
                   className="ml-auto rounded-full bg-[#1E2742] text-[#FAF6F2] px-4 py-2 text-xs font-semibold"
                 >
-                  Save
+                  {t.common.save}
                 </button>
               </div>
             </motion.form>
@@ -250,7 +229,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
               <span className="text-3xl">{activeBreak.emoji}</span>
               <div>
                 <p className="text-[11px] uppercase tracking-[0.18em] text-[#DFB5C1] font-semibold">
-                  Guilt-Free Break In Progress
+                  {t.dopamine.breakInProgress}
                 </p>
                 <h3 className="font-display text-2xl font-semibold">{activeBreak.title}</h3>
                 <p className="text-xs italic text-[#EED4DB]/85">
@@ -268,7 +247,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                 type="button"
                 onClick={() => setIsTimerRunning((v) => !v)}
                 className="w-10 h-10 rounded-full bg-[#FAF6F2] text-[#1E2742] flex items-center justify-center"
-                aria-label={isTimerRunning ? 'Pause timer' : 'Resume timer'}
+                aria-label={isTimerRunning ? t.dopamine.pauseTimerAria : t.dopamine.resumeTimerAria}
               >
                 {isTimerRunning ? (
                   <Square className="w-4 h-4 fill-current" />
@@ -284,7 +263,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                   audioEngine.stopAllPlayback();
                 }}
                 className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                aria-label="Close break timer"
+                aria-label={t.dopamine.closeTimerAria}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -297,7 +276,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
       {(['appetizer', 'main', 'side', 'treat'] as DopamineTier[]).map((tier) => {
         const tierItems = items.filter((i) => i.tier === tier);
         if (tierItems.length === 0) return null;
-        const meta = TIER_META[tier];
+        const meta = t.dopamine.tiers[tier];
 
         return (
           <section key={tier} className="space-y-3">
@@ -333,7 +312,10 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                               {item.title}
                             </h3>
                             <p className="text-[11px] text-[#825364]">
-                              {item.durationMinutes} min · Enjoyed {item.timesEnjoyed}x
+                              {formatMessage(t.dopamine.durationAndEnjoyed, {
+                                minutes: item.durationMinutes,
+                                count: item.timesEnjoyed,
+                              })}
                             </p>
                           </div>
                         </div>
@@ -346,7 +328,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                           }`}
                         >
                           <Sparkles className="w-3 h-3" />
-                          {item.sparkCost} sparks
+                          {formatMessage(t.dopamine.sparksCost, { cost: item.sparkCost })}
                         </span>
                       </div>
 
@@ -362,7 +344,9 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2] px-4 py-2 text-xs font-semibold transition"
                       >
                         <Coffee className="w-3.5 h-3.5 text-[#DFB5C1]" />
-                        {canRedeemWithSparks ? 'Redeem & Start Break' : 'Take Gentle Pause'}
+                        {canRedeemWithSparks
+                          ? t.dopamine.redeemAndStart
+                          : t.dopamine.takeGentlePause}
                       </button>
 
                       <button
@@ -370,13 +354,15 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                         onClick={() => onScheduleItemToday(item)}
                         className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6D8CC] hover:bg-[#FCF4F6] px-3.5 py-2 text-xs font-semibold text-[#683F4E] transition"
                       >
-                        <CalendarPlus className="w-3.5 h-3.5" /> Add to Timeline
+                        <CalendarPlus className="w-3.5 h-3.5" /> {t.dopamine.addToTimeline}
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => audioEngine.speakText(item.voiceEncouragement, 1.0)}
-                        title="Hear voice encouragement"
+                        onClick={() =>
+                          audioEngine.speakText(item.voiceEncouragement, 1.0, undefined, language)
+                        }
+                        title={t.dopamine.hearEncouragementTitle}
                         className="ml-auto w-8 h-8 rounded-full bg-[#FCF4F6] text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
                       >
                         <Volume2 className="w-3.5 h-3.5" />

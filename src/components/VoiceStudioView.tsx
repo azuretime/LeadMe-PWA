@@ -7,60 +7,45 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Upload,
   Volume2,
 } from 'lucide-react';
-import type { DailyTask, VoiceMood, VoiceNoteMeta } from '../types/leadme';
+import type { AppLanguage, DailyTask, VoiceMood, VoiceNoteMeta } from '../types/leadme';
 import { audioEngine } from '../services/audioEngine';
-import { formatDurationSeconds, formatTime12h } from '../utils/time';
+import { formatDurationSeconds, formatLocalTime, formatTime12h } from '../utils/time';
+import { formatMessage, getTranslations, translations } from '../i18n/translations';
 
 interface VoiceStudioViewProps {
   voiceNotes: VoiceNoteMeta[];
   tasks: DailyTask[];
   userName: string;
+  language: AppLanguage;
   onSaveVoiceNote: (meta: VoiceNoteMeta, blob: Blob) => Promise<void>;
   onDeleteVoiceNote: (voiceId: string) => Promise<void>;
   onAssignVoiceToTask: (taskId: string, voiceId: string | undefined) => void;
 }
 
-const MOOD_META: Record<VoiceMood, { label: string; prompt: string }> = {
-  'morning-boost': {
-    label: 'Morning Boost',
-    prompt:
-      'I am waking up on purpose today. One small action right now creates momentum for my whole morning.',
-  },
-  'project-50': {
-    label: 'Project 50',
-    prompt:
-      'I keep the quiet promises I make to myself. I do not need perfection—just showing up for this hour counts.',
-  },
-  'gentle-reset': {
-    label: 'Gentle Reset',
-    prompt:
-      'Hey, pause and drop your shoulders. Distraction happened, and that is okay. Let’s take one calm breath and restart.',
-  },
-  celebration: {
-    label: 'Celebration',
-    prompt:
-      'I actually followed through! I am proud of myself for choosing progress over procrastination today.',
-  },
-  'night-winddown': {
-    label: 'Night Wind-Down',
-    prompt:
-      'Today is complete. Whatever stayed unfinished can rest peacefully until tomorrow. I am safe to unwind.',
-  },
-};
+const MOOD_KEYS: VoiceMood[] = [
+  'morning-boost',
+  'project-50',
+  'gentle-reset',
+  'celebration',
+  'night-winddown',
+];
 
 export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   voiceNotes,
   tasks,
   userName,
+  language,
   onSaveVoiceNote,
   onDeleteVoiceNote,
   onAssignVoiceToTask,
 }) => {
+  const t = getTranslations(language);
   const [title, setTitle] = useState('');
   const [mood, setMood] = useState<VoiceMood>('morning-boost');
-  const [transcript, setTranscript] = useState(MOOD_META['morning-boost'].prompt);
+  const [transcript, setTranscript] = useState(t.voiceStudio.moods['morning-boost'].prompt);
   const [attachTaskId, setAttachTaskId] = useState<string>('');
 
   const [isRecording, setIsRecording] = useState(false);
@@ -69,8 +54,19 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
 
   const timerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setTranscript((curr) => {
+      const isDefaultPrompt = (['en', 'zh-CN', 'zh-TW'] as AppLanguage[]).some(
+        (lang) => translations[lang].voiceStudio.moods[mood].prompt === curr
+      );
+      return isDefaultPrompt ? t.voiceStudio.moods[mood].prompt : curr;
+    });
+  }, [language, mood, t.voiceStudio.moods]);
 
   useEffect(() => {
     return () => {
@@ -82,7 +78,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
 
   const handleMoodSelect = (nextMood: VoiceMood) => {
     setMood(nextMood);
-    setTranscript(MOOD_META[nextMood].prompt);
+    setTranscript(t.voiceStudio.moods[nextMood].prompt);
   };
 
   const handleToggleRecording = async () => {
@@ -99,9 +95,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         }, 1000);
       } catch (err) {
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Microphone access was blocked. Allow microphone permission in your browser to record.'
+          err instanceof Error ? err.message : t.voiceStudio.micPermissionError
         );
       }
     } else {
@@ -116,7 +110,8 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         const { blob, mimeType } = await audioEngine.stopRecording();
         const id = `vn-${Date.now()}`;
         const noteTitle =
-          title.trim() || `${MOOD_META[mood].label} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+          title.trim() ||
+          `${t.voiceStudio.moods[mood].label} · ${formatLocalTime(new Date(), language)}`;
         const meta: VoiceNoteMeta = {
           id,
           title: noteTitle,
@@ -133,12 +128,13 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         }
         setTitle('');
         setSavedBanner(
-          attachTaskId
-            ? `Saved "${noteTitle}" and attached it to your task!`
-            : `Saved "${noteTitle}" to your Voice Vault.`
+          formatMessage(
+            attachTaskId ? t.voiceStudio.savedAttachedBanner : t.voiceStudio.savedVaultBanner,
+            { title: noteTitle }
+          )
         );
       } catch {
-        setErrorMsg('Something went wrong saving that recording. Please try again.');
+        setErrorMsg(t.voiceStudio.saveError);
       }
     }
   };
@@ -153,7 +149,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
     setPlayingId(note.id);
     const played = await audioEngine.playRecordedNote(note.id, 1.0);
     if (!played && note.transcript) {
-      await audioEngine.speakText(note.transcript, 1.0);
+      await audioEngine.speakText(note.transcript, 1.0, undefined, language);
     }
     setPlayingId((curr) => (curr === note.id ? null : curr));
   };
@@ -166,8 +162,55 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
     }
     audioEngine.stopAllPlayback();
     setPlayingId('script-preview');
-    await audioEngine.speakText(transcript, 1.0);
+    await audioEngine.speakText(transcript, 1.0, undefined, language);
     setPlayingId((curr) => (curr === 'script-preview' ? null : curr));
+  };
+
+  const handleImportAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg(null);
+    setSavedBanner(null);
+    setIsImporting(true);
+
+    try {
+      const durationSeconds = await audioEngine.getAudioDurationSeconds(file);
+      const id = `vn-${Date.now()}`;
+      const baseName = file.name.replace(/\.[^/.]+$/, '').trim();
+      const noteTitle =
+        title.trim() ||
+        baseName ||
+        `${t.voiceStudio.moods[mood].label} · ${formatLocalTime(new Date(), language)}`;
+
+      const meta: VoiceNoteMeta = {
+        id,
+        title: noteTitle,
+        mood,
+        durationSeconds: Math.max(1, Math.round(durationSeconds)),
+        createdAt: new Date().toISOString(),
+        mimeType: file.type || 'audio/mpeg',
+        transcript: transcript.trim() || undefined,
+        hasAudioBlob: true,
+      };
+
+      await onSaveVoiceNote(meta, file);
+      if (attachTaskId) {
+        onAssignVoiceToTask(attachTaskId, id);
+      }
+      setTitle('');
+      setSavedBanner(
+        formatMessage(
+          attachTaskId ? t.voiceStudio.importedAttachedBanner : t.voiceStudio.importedVaultBanner,
+          { title: noteTitle }
+        )
+      );
+    } catch {
+      setErrorMsg(t.voiceStudio.importError);
+    } finally {
+      setIsImporting(false);
+      e.target.value = '';
+    }
   };
 
   return (
@@ -182,21 +225,18 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.2em] font-semibold text-[#9E6C7D]">
-              Personal Voice Studio
+              {t.voiceStudio.eyebrow}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1E2742]">
-              Speak kindly to future {userName}
+              {formatMessage(t.voiceStudio.title, { name: userName })}
             </h1>
-            <p className="text-sm text-[#39466A]/85 mt-1 max-w-xl">
-              Hearing your own warm voice cuts through self-doubt faster than any generic alarm.
-              Record a 10-second encouragement and attach it to any routine.
-            </p>
+            <p className="text-sm text-[#39466A]/85 mt-1 max-w-xl">{t.voiceStudio.subtitle}</p>
           </div>
         </div>
 
         {/* Mood Preset Pills */}
         <div className="relative z-10 flex flex-wrap gap-2">
-          {(Object.keys(MOOD_META) as VoiceMood[]).map((key) => (
+          {MOOD_KEYS.map((key) => (
             <button
               key={key}
               type="button"
@@ -207,7 +247,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                   : 'bg-white/80 border border-[#E6D8CC] text-[#683F4E] hover:bg-[#FCF4F6]'
               }`}
             >
-              {MOOD_META[key].label}
+              {t.voiceStudio.moods[key].label}
             </button>
           ))}
         </div>
@@ -216,7 +256,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         <div className="relative z-10 rounded-3xl bg-[#FCF4F6] border border-[#EED4DB] p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-[0.16em] font-semibold text-[#825364] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" /> First-Person Script Cue (Read aloud or speak freely)
+              <Sparkles className="w-3.5 h-3.5" /> {t.voiceStudio.scriptCueLabel}
             </span>
             <button
               type="button"
@@ -225,11 +265,11 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             >
               {playingId === 'script-preview' ? (
                 <>
-                  <Square className="w-3 h-3 fill-current" /> Stop
+                  <Square className="w-3 h-3 fill-current" /> {t.common.stop}
                 </>
               ) : (
                 <>
-                  <Volume2 className="w-3 h-3" /> Hear Cue
+                  <Volume2 className="w-3 h-3" /> {t.voiceStudio.hearCue}
                 </>
               )}
             </button>
@@ -241,23 +281,26 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             className="w-full rounded-2xl bg-white/90 border border-[#E6D8CC] px-4 py-3 text-sm italic text-[#1E2742] leading-relaxed focus:outline-none focus:border-[#9E6C7D]"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 min-w-0">
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Title (e.g., Gentle 7 AM Wakeup)"
-              className="rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] placeholder:text-[#9E6C7D]/60 focus:outline-none focus:border-[#9E6C7D]"
+              placeholder={t.voiceStudio.titlePlaceholder}
+              className="min-w-0 w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] placeholder:text-[#9E6C7D]/60 focus:outline-none focus:border-[#9E6C7D]"
             />
             <select
               value={attachTaskId}
               onChange={(e) => setAttachTaskId(e.target.value)}
-              className="rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+              className="min-w-0 flex-1 w-full max-w-full truncate rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
             >
-              <option value="">Save to Vault (attach to a task later)</option>
-              {tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  Attach to: {formatTime12h(t.time)} · {t.title}
+              <option value="">{t.voiceStudio.saveToVaultOption}</option>
+              {tasks.map((taskItem) => (
+                <option key={taskItem.id} value={taskItem.id}>
+                  {formatMessage(t.voiceStudio.attachToOption, {
+                    time: formatTime12h(taskItem.time, language),
+                    title: taskItem.title,
+                  })}
                 </option>
               ))}
             </select>
@@ -275,7 +318,9 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 ? 'bg-[#825364] text-white animate-soft-pulse'
                 : 'bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2]'
             }`}
-            aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+            aria-label={
+              isRecording ? t.voiceStudio.stopRecordingAria : t.voiceStudio.startRecordingAria
+            }
           >
             {isRecording ? (
               <Square className="w-7 h-7 fill-current" />
@@ -287,13 +332,13 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
           <div className="text-center space-y-1.5">
             <p className="text-sm font-semibold text-[#1E2742]">
               {isRecording
-                ? `Recording… ${formatDurationSeconds(recordSeconds)}`
-                : 'Tap to record your own voice'}
+                ? formatMessage(t.voiceStudio.recordingStatus, {
+                    duration: formatDurationSeconds(recordSeconds),
+                  })
+                : t.voiceStudio.tapToRecord}
             </p>
             <p className="text-xs text-[#825364]">
-              {isRecording
-                ? 'Speak warmly — tap the square when finished'
-                : 'Stored privately on your device (IndexedDB)'}
+              {isRecording ? t.voiceStudio.recordingHint : t.voiceStudio.storageHint}
             </p>
           </div>
 
@@ -310,6 +355,27 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               ))}
             </div>
           )}
+
+          {/* Import Own Audio File */}
+          <div className="flex flex-col items-center gap-1.5 pt-1">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="audio/*"
+              onChange={handleImportAudio}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isRecording || isImporting}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-full bg-white border border-[#DFB5C1] hover:bg-[#FCF4F6] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-[#1E2742] transition shadow-xs"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#825364]" />
+              {t.voiceStudio.importAudioBtn}
+            </button>
+            <p className="text-[11px] text-[#825364]/85">{t.voiceStudio.importAudioHint}</p>
+          </div>
 
           {errorMsg && (
             <p className="text-xs text-[#825364] bg-[#FCF4F6] border border-[#DFB5C1] rounded-2xl px-4 py-2.5 max-w-md text-center">
@@ -329,43 +395,43 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         <div className="flex items-center justify-between px-1">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
-              Your Voice Vault
+              {t.voiceStudio.vaultTitle}
             </h2>
-            <p className="text-xs text-[#825364]">
-              Replay anytime or link a recording to any routine task
-            </p>
+            <p className="text-xs text-[#825364]">{t.voiceStudio.vaultSubtitle}</p>
           </div>
           <span className="rounded-full bg-white/80 border border-[#E6D8CC] px-3 py-1 text-xs font-semibold text-[#683F4E]">
-            {voiceNotes.length} {voiceNotes.length === 1 ? 'recording' : 'recordings'}
+            {voiceNotes.length}{' '}
+            {voiceNotes.length === 1
+              ? t.voiceStudio.recordingSingular
+              : t.voiceStudio.recordingPlural}
           </span>
         </div>
 
         {voiceNotes.length === 0 ? (
           <div className="glass-card rounded-[26px] p-8 text-center space-y-2">
             <Mic className="w-6 h-6 text-[#9E6C7D] mx-auto" />
-            <p className="font-display text-xl text-[#1E2742]">Your voice library is waiting</p>
+            <p className="font-display text-xl text-[#1E2742]">{t.voiceStudio.emptyTitle}</p>
             <p className="text-xs text-[#683F4E]/80 max-w-md mx-auto">
-              Record your first personal pep talk above. Once saved, it overrides the default voice
-              on any linked task — including inside &ldquo;Play My Day&rdquo; and scheduled autoplay.
+              {t.voiceStudio.emptySubtitle}
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {voiceNotes.map((note) => {
-              const linkedTasks = tasks.filter((t) => t.voiceNoteId === note.id);
+              const linkedTasks = tasks.filter((taskItem) => taskItem.voiceNoteId === note.id);
               const isPlaying = playingId === note.id;
 
               return (
                 <div
                   key={note.id}
-                  className={`glass-card rounded-[24px] p-4 sm:p-5 space-y-3 border transition ${
+                  className={`min-w-0 glass-card rounded-[24px] p-4 sm:p-5 space-y-3 border transition ${
                     isPlaying ? 'border-[#9E6C7D] bg-[#FCF4F6]' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <span className="inline-block text-[10px] uppercase tracking-wider font-semibold rounded-full bg-[#F7E6EA] text-[#683F4E] px-2.5 py-0.5 mb-1">
-                        {MOOD_META[note.mood]?.label ?? note.mood} ·{' '}
+                        {t.voiceStudio.moods[note.mood]?.label ?? note.mood} ·{' '}
                         {formatDurationSeconds(note.durationSeconds)}
                       </span>
                       <h3 className="text-sm font-semibold text-[#1E2742] truncate">
@@ -382,7 +448,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                             ? 'bg-[#825364] text-white'
                             : 'bg-[#1E2742] text-[#FAF6F2] hover:bg-[#293452]'
                         }`}
-                        aria-label={isPlaying ? 'Stop playback' : 'Play recording'}
+                        aria-label={isPlaying ? t.voiceStudio.stopAria : t.voiceStudio.playAria}
                       >
                         {isPlaying ? (
                           <Square className="w-3.5 h-3.5 fill-current" />
@@ -394,7 +460,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onDeleteVoiceNote(note.id)}
-                        aria-label={`Delete ${note.title}`}
+                        aria-label={formatMessage(t.voiceStudio.deleteAria, { title: note.title })}
                         className="w-8 h-8 rounded-full text-[#825364]/70 hover:text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -409,8 +475,8 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                   )}
 
                   {/* Assign to Task */}
-                  <div className="pt-2 border-t border-[#9E6C7D]/12 space-y-2">
-                    <div className="flex items-center gap-2">
+                  <div className="pt-2 border-t border-[#9E6C7D]/12 space-y-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Link2 className="w-3.5 h-3.5 text-[#9E6C7D] shrink-0" />
                       <select
                         defaultValue=""
@@ -419,12 +485,12 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                           onAssignVoiceToTask(e.target.value, note.id);
                           e.target.value = '';
                         }}
-                        className="flex-1 rounded-full bg-white border border-[#E6D8CC] px-3 py-1.5 text-[11px] text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                        className="min-w-0 flex-1 w-full max-w-full truncate rounded-full bg-white border border-[#E6D8CC] px-3 py-1.5 text-[11px] text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
                       >
-                        <option value="">Attach to a daily task…</option>
-                        {tasks.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {formatTime12h(t.time)} · {t.title}
+                        <option value="">{t.voiceStudio.attachToTaskOption}</option>
+                        {tasks.map((taskItem) => (
+                          <option key={taskItem.id} value={taskItem.id}>
+                            {formatTime12h(taskItem.time, language)} · {taskItem.title}
                           </option>
                         ))}
                       </select>
@@ -437,7 +503,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                             key={lt.id}
                             className="inline-flex items-center gap-1 rounded-full bg-[#EAF2EC] text-[#3E6650] px-2.5 py-0.5 text-[10px] font-semibold"
                           >
-                            Linked: {lt.title.slice(0, 26)}
+                            {t.voiceStudio.linkedPrefix} {lt.title.slice(0, 26)}
                             {lt.title.length > 26 ? '…' : ''}
                           </span>
                         ))}

@@ -12,15 +12,17 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { DailyTask } from '../types/leadme';
+import type { AppLanguage, DailyTask } from '../types/leadme';
 import { audioEngine } from '../services/audioEngine';
 import { formatTime12h, sortTasksChronologically } from '../utils/time';
+import { formatMessage, getTranslations } from '../i18n/translations';
 
 interface GuidedDayReplayProps {
   isOpen: boolean;
   tasks: DailyTask[];
   userName: string;
   chimeEnabled: boolean;
+  language: AppLanguage;
   onClose: () => void;
 }
 
@@ -31,8 +33,10 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
   tasks,
   userName,
   chimeEnabled,
+  language,
   onClose,
 }) => {
+  const t = getTranslations(language);
   const [scope, setScope] = useState<'all' | 'remaining'>('all');
   const [speed, setSpeed] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -93,6 +97,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
         chimeVariant: 'cinema',
         includeTimeIntro: true,
         rate: speed,
+        lang: language,
         signal: controller.signal,
       });
 
@@ -124,7 +129,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
       controller.abort();
       audioEngine.stopAllPlayback();
     };
-  }, [isOpen, isPlaying, activeIndex, playlist, speed, chimeEnabled]);
+  }, [isOpen, isPlaying, activeIndex, playlist, speed, chimeEnabled, language]);
 
   const handleTogglePlay = async () => {
     await audioEngine.unlockAudio();
@@ -182,10 +187,10 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
             <div>
               <div className="flex items-center gap-2 text-[#DFB5C1] text-[11px] font-semibold uppercase tracking-[0.2em]">
                 <Sparkles className="w-3.5 h-3.5" />
-                Guided Day Walkthrough
+                {t.guidedReplay.badge}
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#FAF6F2] mt-0.5">
-                {userName}&rsquo;s Day Walkthrough
+                {formatMessage(t.guidedReplay.title, { name: userName })}
               </h2>
             </div>
 
@@ -196,7 +201,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                 audioEngine.stopAllPlayback();
                 onClose();
               }}
-              aria-label="Close Guided Walkthrough"
+              aria-label={t.guidedReplay.closeAria}
               className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-[#FAF6F2] flex items-center justify-center transition"
             >
               <X className="w-5 h-5" />
@@ -220,7 +225,9 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                     scope === 'all' ? 'bg-[#FAF6F2] text-[#1E2742]' : 'text-[#EED4DB] hover:text-white'
                   }`}
                 >
-                  Whole Day ({tasks.filter((t) => t.status !== 'released').length})
+                  {formatMessage(t.guidedReplay.wholeDay, {
+                    count: tasks.filter((t) => t.status !== 'released').length,
+                  })}
                 </button>
                 <button
                   type="button"
@@ -237,12 +244,12 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                       : 'text-[#EED4DB] hover:text-white'
                   }`}
                 >
-                  Remaining
+                  {t.guidedReplay.remaining}
                 </button>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-[#DFB5C1] mr-1">Pace</span>
+                <span className="text-[11px] text-[#DFB5C1] mr-1">{t.guidedReplay.pace}</span>
                 {SPEED_OPTIONS.map((opt) => (
                   <button
                     key={opt}
@@ -322,14 +329,16 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                                 : 'bg-white/10 text-[#DFB5C1]'
                             }`}
                           >
-                            {formatTime12h(task.time)}
+                            {formatTime12h(task.time, language)}
                           </span>
                           <span
                             className={`text-[11px] font-medium ${
                               isCurrent ? 'text-[#825364]' : 'text-[#DFB5C1]/80'
                             }`}
                           >
-                            {task.durationMinutes} min
+                            {formatMessage(t.guidedReplay.durationMin, {
+                              minutes: task.durationMinutes,
+                            })}
                           </span>
                           {task.voiceNoteId && (
                             <span
@@ -339,12 +348,12 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                                   : 'bg-[#C28B9A]/25 text-[#F7E6EA]'
                               }`}
                             >
-                              <Mic className="w-2.5 h-2.5" /> Your Voice
+                              <Mic className="w-2.5 h-2.5" /> {t.guidedReplay.yourVoice}
                             </span>
                           )}
                           {task.status === 'completed' && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5F8B72]">
-                              <CheckCircle2 className="w-3 h-3" /> Done
+                              <CheckCircle2 className="w-3 h-3" /> {t.guidedReplay.done}
                             </span>
                           )}
                         </div>
@@ -356,7 +365,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
 
                       {isCurrent && isPlaying && (
                         <div
-                          aria-label="Playing audio"
+                          aria-label={t.guidedReplay.playingAudioAria}
                           className="flex items-center gap-1 h-7 px-2.5 rounded-full bg-[#F7E6EA] shrink-0"
                         >
                           {[0, 0.18, 0.34, 0.12, 0.28].map((delay, i) => (
@@ -389,11 +398,9 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                 >
                   <Sparkles className="w-6 h-6 text-[#DFB5C1] mx-auto" />
                   <p className="font-display text-2xl text-[#FAF6F2]">
-                    Your day is clearly mapped, {userName}.
+                    {formatMessage(t.guidedReplay.finishedTitle, { name: userName })}
                   </p>
-                  <p className="text-xs text-[#EED4DB]/85">
-                    One gentle step at a time — your voice is right here whenever you need a lift.
-                  </p>
+                  <p className="text-xs text-[#EED4DB]/85">{t.guidedReplay.finishedSubtitle}</p>
                 </motion.div>
               )}
             </div>
@@ -405,7 +412,10 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
               <div className="hidden sm:flex items-center gap-2 text-xs text-[#DFB5C1] min-w-[120px]">
                 <Volume2 className="w-4 h-4" />
                 <span>
-                  Step {Math.min(activeIndex + 1, playlist.length)} of {playlist.length}
+                  {formatMessage(t.guidedReplay.stepOf, {
+                    current: Math.min(activeIndex + 1, playlist.length),
+                    total: playlist.length,
+                  })}
                 </span>
               </div>
 
@@ -414,7 +424,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                   type="button"
                   onClick={() => handleJump(activeIndex - 1)}
                   disabled={activeIndex === 0 && !finished}
-                  aria-label="Previous step"
+                  aria-label={t.guidedReplay.prevStepAria}
                   className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center transition"
                 >
                   <SkipBack className="w-4 h-4" />
@@ -423,7 +433,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
+                  aria-label={isPlaying ? t.guidedReplay.pauseAria : t.guidedReplay.playAria}
                   className="w-14 h-14 rounded-full bg-[#FAF6F2] text-[#1E2742] hover:bg-[#F7E6EA] shadow-lg flex items-center justify-center transition"
                 >
                   {finished ? (
@@ -439,7 +449,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                   type="button"
                   onClick={() => handleJump(activeIndex + 1)}
                   disabled={activeIndex >= playlist.length - 1}
-                  aria-label="Next step"
+                  aria-label={t.guidedReplay.nextStepAria}
                   className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center transition"
                 >
                   <SkipForward className="w-4 h-4" />
@@ -456,7 +466,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                   }}
                   className="rounded-full bg-white/10 hover:bg-white/20 px-4 py-2 text-xs font-semibold text-[#FAF6F2] transition"
                 >
-                  Back to Day
+                  {t.guidedReplay.backToDay}
                 </button>
               </div>
             </div>

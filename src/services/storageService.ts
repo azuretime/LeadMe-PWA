@@ -4,7 +4,12 @@ import {
   SAMPLE_DAILY_HABIT_LOGS,
   SAMPLE_TASKS,
 } from '../data/sampleData';
-import type { CompactDailyHabitLog, HabitDayOutcome, LeadMeState } from '../types/leadme';
+import type {
+  AppLanguage,
+  CompactDailyHabitLog,
+  HabitDayOutcome,
+  LeadMeState,
+} from '../types/leadme';
 import { rollupOldHabitLogs } from '../utils/habitInsights';
 
 const STORAGE_KEY = 'leadme_app_state_v1';
@@ -15,14 +20,28 @@ const STORAGE_KEY = 'leadme_app_state_v1';
  * - Preserves user name, voice notes, sparks, Project 50 progress, and custom tasks
  * - Initializes compact 90-day daily habit logs + monthly summary rollup store
  */
+function normalizeAppLanguage(lang: unknown): AppLanguage {
+  return lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en' ? lang : 'en';
+}
+
 function migrateStateIfNeeded(parsed: LeadMeState): LeadMeState {
+  const language = normalizeAppLanguage(parsed.preferences?.language);
   if (
     parsed.version >= 4 &&
     Array.isArray(parsed.project50Log) &&
     Array.isArray(parsed.dailyHabitLogs) &&
     Array.isArray(parsed.monthlyHabitSummaries)
   ) {
-    return parsed;
+    if (parsed.preferences?.language === language) {
+      return parsed;
+    }
+    return {
+      ...parsed,
+      preferences: {
+        ...parsed.preferences,
+        language,
+      },
+    };
   }
 
   const existingById = new Map(parsed.tasks.map((t) => [t.id, t]));
@@ -82,6 +101,7 @@ function migrateStateIfNeeded(parsed: LeadMeState): LeadMeState {
     tasks: mergedTasks,
     preferences: {
       ...parsed.preferences,
+      language,
       project50Day: needsDayOneReset ? 1 : parsed.preferences.project50Day,
     },
     project50Log: needsDayOneReset
@@ -237,9 +257,18 @@ export const storageService = {
     }
   },
 
-  resetToSample(): LeadMeState {
-    const fresh = createInitialState();
+  resetAllData(language: AppLanguage = 'en'): LeadMeState {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors; saveState below will overwrite
+    }
+    const fresh = createInitialState(language);
     this.saveState(fresh);
     return fresh;
+  },
+
+  resetToSample(language: AppLanguage = 'en'): LeadMeState {
+    return this.resetAllData(language);
   },
 };

@@ -11,9 +11,16 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { DailyTask, RoutineBlock, TaskCategory, VoiceNoteMeta } from '../types/leadme';
+import type {
+  AppLanguage,
+  DailyTask,
+  RoutineBlock,
+  TaskCategory,
+  VoiceNoteMeta,
+} from '../types/leadme';
 import { audioEngine } from '../services/audioEngine';
 import { formatDurationSeconds, formatTime12h } from '../utils/time';
+import { formatMessage, getTranslations } from '../i18n/translations';
 
 interface TaskEditorModalProps {
   isOpen: boolean;
@@ -21,27 +28,22 @@ interface TaskEditorModalProps {
   defaultRoutine?: RoutineBlock;
   defaultIsProject50?: boolean;
   voiceNotes: VoiceNoteMeta[];
+  language: AppLanguage;
   onClose: () => void;
   onSave: (task: DailyTask) => void;
   onDelete?: (taskId: string) => void;
   onQuickRecordSaved: (meta: VoiceNoteMeta, blob: Blob) => Promise<void>;
 }
 
-const ROUTINE_OPTIONS: { value: RoutineBlock; label: string }[] = [
-  { value: 'morning', label: 'Morning Routine' },
-  { value: 'project50', label: 'Project 50' },
-  { value: 'daytime', label: 'Daytime Flow' },
-  { value: 'night', label: 'Night Routine' },
-];
-
-const CATEGORY_OPTIONS: { value: TaskCategory; label: string }[] = [
-  { value: 'mindfulness', label: 'Mindfulness' },
-  { value: 'movement', label: 'Movement' },
-  { value: 'focus', label: 'Deep Focus' },
-  { value: 'learning', label: 'Learning' },
-  { value: 'nourish', label: 'Nourish' },
-  { value: 'rest', label: 'Rest' },
-  { value: 'personal', label: 'Personal' },
+const ROUTINE_KEYS: RoutineBlock[] = ['morning', 'project50', 'daytime', 'night'];
+const CATEGORY_KEYS: TaskCategory[] = [
+  'mindfulness',
+  'movement',
+  'focus',
+  'learning',
+  'nourish',
+  'rest',
+  'personal',
 ];
 
 export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
@@ -50,11 +52,13 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
   defaultRoutine = 'daytime',
   defaultIsProject50 = false,
   voiceNotes,
+  language,
   onClose,
   onSave,
   onDelete,
   onQuickRecordSaved,
 }) => {
+  const t = getTranslations(language);
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('09:00');
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -109,16 +113,21 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
       setRoutine(defaultRoutine);
       setCategory(defaultRoutine === 'night' ? 'rest' : 'focus');
       setIsProject50(defaultIsProject50 || defaultRoutine === 'project50');
-      setReminderPrompt('It is time to gently begin your next intention.');
-      setVoiceScript(
-        'I only need to start small. Showing up for the first two minutes is already a win I can feel proud of.'
-      );
+      setReminderPrompt(t.taskEditor.defaultReminderPrompt);
+      setVoiceScript(t.taskEditor.defaultVoiceScript);
       setVoiceNoteId('');
       setAutoplay(true);
       setSparks(15);
       setNotes('');
     }
-  }, [isOpen, task, defaultRoutine, defaultIsProject50]);
+  }, [
+    isOpen,
+    task,
+    defaultRoutine,
+    defaultIsProject50,
+    t.taskEditor.defaultReminderPrompt,
+    t.taskEditor.defaultVoiceScript,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -140,9 +149,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
         }, 1000);
       } catch (err) {
         setMicError(
-          err instanceof Error
-            ? err.message
-            : 'Please allow microphone access in your browser to record your voice.'
+          err instanceof Error ? err.message : t.taskEditor.micPermissionFallback
         );
       }
     } else {
@@ -157,7 +164,11 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
         const id = `vn-${Date.now()}`;
         const meta: VoiceNoteMeta = {
           id,
-          title: title.trim() ? `For: ${title.trim()}` : `Personal Note (${formatTime12h(time)})`,
+          title: title.trim()
+            ? `For: ${title.trim()}`
+            : formatMessage(t.taskEditor.personalNoteTitle, {
+                time: formatTime12h(time, language),
+              }),
           mood:
             routine === 'morning'
               ? 'morning-boost'
@@ -175,7 +186,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
         await onQuickRecordSaved(meta, blob);
         setVoiceNoteId(id);
       } catch {
-        setMicError('Could not save that recording. Please try once more.');
+        setMicError(t.taskEditor.micSaveError);
       }
     }
   };
@@ -189,23 +200,25 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
     setIsTestingVoice(true);
     const previewTask: DailyTask = {
       id: task?.id ?? 'preview',
-      title: title.trim() || 'Your intention',
+      title: title.trim() || t.taskEditor.previewDefaultTitle,
       time,
       durationMinutes,
       routine,
       category,
       isProject50,
       reminderPrompt:
-        reminderPrompt.trim() || `It is ${formatTime12h(time)} — time for ${title || 'your task'}.`,
-      voiceScript:
-        voiceScript.trim() ||
-        'I am taking this gently, one calm step at a time.',
+        reminderPrompt.trim() ||
+        formatMessage(t.taskEditor.fallbackReminder, {
+          time: formatTime12h(time, language),
+          title: title || t.taskEditor.previewDefaultTitle,
+        }),
+      voiceScript: voiceScript.trim() || t.taskEditor.fallbackVoiceScript,
       voiceNoteId: voiceNoteId || undefined,
       autoplay,
       status: 'pending',
       sparks,
     };
-    await audioEngine.playTaskGuidance(previewTask, { chime: true });
+    await audioEngine.playTaskGuidance(previewTask, { chime: true, lang: language });
     setIsTestingVoice(false);
   };
 
@@ -229,10 +242,11 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
       project50RuleNumber: task?.project50RuleNumber,
       reminderPrompt:
         reminderPrompt.trim() ||
-        `It is ${formatTime12h(time)} — time for ${title.trim()}.`,
-      voiceScript:
-        voiceScript.trim() ||
-        'I am showing up gently for myself right now. Small steps matter.',
+        formatMessage(t.taskEditor.fallbackReminder, {
+          time: formatTime12h(time, language),
+          title: title.trim(),
+        }),
+      voiceScript: voiceScript.trim() || t.taskEditor.fallbackVoiceScript,
       voiceNoteId: voiceNoteId || undefined,
       autoplay,
       status: task?.status ?? 'pending',
@@ -267,16 +281,16 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
             <div className="flex items-center justify-between mb-4">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.18em] text-[#9E6C7D] font-semibold">
-                  {task ? 'Edit Intention' : 'New Daily Intention'}
+                  {task ? t.taskEditor.editIntention : t.taskEditor.newDailyIntention}
                 </p>
                 <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
-                  {task ? 'Refine your moment' : 'Shape a calm step'}
+                  {task ? t.taskEditor.refineMoment : t.taskEditor.shapeCalmStep}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close modal"
+                aria-label={t.taskEditor.closeAria}
                 className="w-9 h-9 rounded-full bg-[#F7E6EA]/70 text-[#683F4E] hover:bg-[#EED4DB] flex items-center justify-center transition"
               >
                 <X className="w-4 h-4" />
@@ -286,14 +300,14 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                  What would feel good to follow through on?
+                  {t.taskEditor.titleLabel}
                 </label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., 20-minute morning walk with sunlight"
+                  placeholder={t.taskEditor.titlePlaceholder}
                   className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-4 py-3 text-sm text-[#1E2742] placeholder:text-[#9E6C7D]/55 focus:outline-none focus:border-[#9E6C7D] focus:ring-2 focus:ring-[#EED4DB]"
                 />
               </div>
@@ -301,7 +315,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                    Time
+                    {t.taskEditor.timeLabel}
                   </label>
                   <input
                     type="time"
@@ -312,7 +326,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                    Duration (min)
+                    {t.taskEditor.durationLabel}
                   </label>
                   <input
                     type="number"
@@ -326,7 +340,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                    Spark Reward
+                    {t.taskEditor.sparkRewardLabel}
                   </label>
                   <div className="relative">
                     <Sparkles className="w-3.5 h-3.5 text-[#9E6C7D] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -343,10 +357,10 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                    Routine Block
+                    {t.taskEditor.routineBlockLabel}
                   </label>
                   <select
                     value={routine}
@@ -355,27 +369,27 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                       setRoutine(val);
                       if (val === 'project50') setIsProject50(true);
                     }}
-                    className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-sm text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                    className="min-w-0 w-full max-w-full truncate rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-sm text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
                   >
-                    {ROUTINE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                    {ROUTINE_KEYS.map((val) => (
+                      <option key={val} value={val}>
+                        {t.taskEditor.routines[val]}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                    Category
+                    {t.taskEditor.categoryLabel}
                   </label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as TaskCategory)}
-                    className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-sm text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                    className="min-w-0 w-full max-w-full truncate rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-sm text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
                   >
-                    {CATEGORY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                    {CATEGORY_KEYS.map((val) => (
+                      <option key={val} value={val}>
+                        {t.timeline.categories[val]}
                       </option>
                     ))}
                   </select>
@@ -392,13 +406,13 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     onChange={(e) => setIsProject50(e.target.checked)}
                     className="w-4 h-4 accent-[#1E2742] rounded"
                   />
-                  Include in Project 50 tab
+                  {t.taskEditor.includeInP50}
                 </label>
                 <span className="text-[11px] text-[#825364]">
-                  Synced in: All Day
-                  {routine === 'morning' ? ' · Morning' : ''}
-                  {routine === 'night' ? ' · Night' : ''}
-                  {isProject50 || routine === 'project50' ? ' · Project 50' : ''}
+                  {t.taskEditor.syncedIn} {t.taskEditor.syncedAllDay}
+                  {routine === 'morning' ? t.taskEditor.syncedMorning : ''}
+                  {routine === 'night' ? t.taskEditor.syncedNight : ''}
+                  {isProject50 || routine === 'project50' ? t.taskEditor.syncedP50 : ''}
                 </span>
               </div>
 
@@ -411,10 +425,10 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-[#1E2742]">
-                        Personal Voice & Encouragement
+                        {t.taskEditor.personalVoiceTitle}
                       </p>
                       <p className="text-[11px] text-[#825364]">
-                        Record your own voice or use your first-person script
+                        {t.taskEditor.personalVoiceSubtitle}
                       </p>
                     </div>
                   </div>
@@ -425,18 +439,18 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                   >
                     {isTestingVoice ? (
                       <>
-                        <Square className="w-3 h-3 fill-current" /> Stop
+                        <Square className="w-3 h-3 fill-current" /> {t.common.stop}
                       </>
                     ) : (
                       <>
-                        <Play className="w-3 h-3 fill-current" /> Preview
+                        <Play className="w-3 h-3 fill-current" /> {t.taskEditor.preview}
                       </>
                     )}
                   </button>
                 </div>
 
                 {/* Inline recorder */}
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                   <button
                     type="button"
                     onClick={handleToggleRecord}
@@ -449,12 +463,14 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     {isRecording ? (
                       <>
                         <Square className="w-3.5 h-3.5 fill-current" />
-                        Stop & Attach ({formatDurationSeconds(recordSeconds)})
+                        {formatMessage(t.taskEditor.stopAndAttach, {
+                          duration: formatDurationSeconds(recordSeconds),
+                        })}
                       </>
                     ) : (
                       <>
                         <Mic className="w-3.5 h-3.5" />
-                        Record Your Voice Here
+                        {t.taskEditor.recordHere}
                       </>
                     )}
                   </button>
@@ -477,9 +493,9 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     <select
                       value={voiceNoteId}
                       onChange={(e) => setVoiceNoteId(e.target.value)}
-                      className="flex-1 min-w-[170px] rounded-full bg-white border border-[#DFB5C1] px-3.5 py-2 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                      className="min-w-0 flex-1 w-full max-w-full truncate rounded-full bg-white border border-[#DFB5C1] px-3.5 py-2 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
                     >
-                      <option value="">Default first-person spoken script</option>
+                      <option value="">{t.taskEditor.defaultSpokenScriptOption}</option>
                       {voiceNotes.map((vn) => (
                         <option key={vn.id} value={vn.id}>
                           🎙️ {vn.title} ({formatDurationSeconds(vn.durationSeconds)})
@@ -497,13 +513,13 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#683F4E] mb-1">
-                    First-person motivational message (spoken if no custom recording)
+                    {t.taskEditor.voiceScriptLabel}
                   </label>
                   <textarea
                     rows={2}
                     value={voiceScript}
                     onChange={(e) => setVoiceScript(e.target.value)}
-                    placeholder="I am showing up gently for myself..."
+                    placeholder={t.taskEditor.voiceScriptPlaceholder}
                     className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] leading-relaxed focus:outline-none focus:border-[#9E6C7D]"
                   />
                 </div>
@@ -512,7 +528,9 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-[#9E6C7D]" />
                     <span className="text-xs font-medium text-[#1E2742]">
-                      Autoplay reminder + voice at {formatTime12h(time)}
+                      {formatMessage(t.taskEditor.autoplayLabel, {
+                        time: formatTime12h(time, language),
+                      })}
                     </span>
                   </div>
                   <button
@@ -535,13 +553,13 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[#683F4E] mb-1.5">
-                  Gentle note (optional)
+                  {t.taskEditor.gentleNoteLabel}
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Tiny detail that makes starting easier..."
+                  placeholder={t.taskEditor.gentleNotePlaceholder}
                   className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
                 />
               </div>
@@ -556,7 +574,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold text-[#825364] hover:bg-[#F7E6EA] transition"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                    <Trash2 className="w-3.5 h-3.5" /> {t.common.remove}
                   </button>
                 ) : (
                   <span />
@@ -568,14 +586,14 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                     onClick={onClose}
                     className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#683F4E] hover:bg-[#F3EAE2] transition"
                   >
-                    Cancel
+                    {t.common.cancel}
                   </button>
                   <button
                     type="submit"
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#1E2742] text-[#FAF6F2] px-5 py-2.5 text-xs font-semibold hover:bg-[#293452] shadow-md transition"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    {task ? 'Save Changes' : 'Add to Today'}
+                    {task ? t.taskEditor.saveChanges : t.taskEditor.addToToday}
                   </button>
                 </div>
               </div>

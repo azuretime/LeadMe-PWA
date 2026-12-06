@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Anchor,
@@ -10,15 +10,18 @@ import {
   Compass,
   Edit3,
   Flame,
+  Globe,
   Heart,
   Mic,
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 import type {
   AchievementBadge,
+  AppLanguage,
   CompactDailyHabitLog,
   DailyTask,
   DayHistoryRecord,
@@ -30,6 +33,7 @@ import type {
 } from '../types/leadme';
 import { computeCompassionateStreak, formatShortWeekday, formatTime12h } from '../utils/time';
 import { analyzeHabitEffort } from '../utils/habitInsights';
+import { formatMessage, getTranslations, LANGUAGE_OPTIONS } from '../i18n/translations';
 
 interface ProgressDashboardViewProps {
   tasks: DailyTask[];
@@ -48,9 +52,11 @@ interface ProgressDashboardViewProps {
   onRestartProject50: () => void;
   onEditHabitTask: (task: DailyTask) => void;
   onOpenVoiceStudio: () => void;
+  onChangeLanguage: (lang: AppLanguage) => void;
   onToggleChime: () => void;
   onToggleNotifications: () => void;
   onResetSampleData: () => void;
+  onResetAllData: () => Promise<void> | void;
 }
 
 export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
@@ -70,10 +76,16 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
   onRestartProject50,
   onEditHabitTask,
   onOpenVoiceStudio,
+  onChangeLanguage,
   onToggleChime,
   onToggleNotifications,
   onResetSampleData,
+  onResetAllData,
 }) => {
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [isResettingAll, setIsResettingAll] = useState(false);
+  const language = preferences.language ?? 'en';
+  const t = getTranslations(language);
   const activeTasks = tasks.filter((t) =>
     preferences.project50Enabled ? true : t.routine !== 'project50'
   );
@@ -85,8 +97,9 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
   const completionPct = Math.round((completedToday / eligibleToday) * 100);
 
   const habitReport = useMemo(
-    () => analyzeHabitEffort(activeTasks, dailyHabitLogs, monthlyHabitSummaries, activeDate),
-    [activeTasks, dailyHabitLogs, monthlyHabitSummaries, activeDate]
+    () =>
+      analyzeHabitEffort(activeTasks, dailyHabitLogs, monthlyHabitSummaries, activeDate, language),
+    [activeTasks, dailyHabitLogs, monthlyHabitSummaries, activeDate, language]
   );
 
   const project50Rules = useMemo(() => {
@@ -126,60 +139,80 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
 
   const last7Days = useMemo(() => {
     const past6 = history.slice(-6).map((d) => ({
-      label: formatShortWeekday(d.date),
+      label: formatShortWeekday(d.date, language),
       pct: d.totalCount > 0 ? Math.round((d.completedCount / d.totalCount) * 100) : 0,
       completed: d.completedCount,
       usedGraceRest: Boolean(d.usedGraceRest && d.completedCount === 0),
       isToday: false,
+      isPlaceholder: false,
     }));
 
+    const missingCount = Math.max(0, 6 - past6.length);
+    const placeholders = Array.from({ length: missingCount }, (_, idx) => {
+      const daysAgo = 6 - idx;
+      const base = new Date(`${activeDate}T12:00:00`);
+      const d = Number.isNaN(base.getTime()) ? new Date() : base;
+      d.setDate(d.getDate() - daysAgo);
+      const iso = d.toISOString().slice(0, 10);
+      return {
+        label: formatShortWeekday(iso, language),
+        pct: 0,
+        completed: 0,
+        usedGraceRest: false,
+        isToday: false,
+        isPlaceholder: true,
+      };
+    });
+
     return [
+      ...placeholders,
       ...past6,
       {
-        label: 'Today',
+        label: t.progress.todayShort,
         pct: completionPct,
         completed: completedToday,
         usedGraceRest: false,
         isToday: true,
+        isPlaceholder: false,
       },
     ];
-  }, [history, completionPct, completedToday]);
+  }, [history, activeDate, completionPct, completedToday, language, t.progress.todayShort]);
 
   const totalBreaksTaken = dopamineMenu.reduce((sum, i) => sum + i.timesEnjoyed, 0);
 
   const badges: AchievementBadge[] = [
     {
       id: 'first-step',
-      title: 'Promise Keeper',
-      subtitle: 'Completed at least 1 gentle step today',
+      title: t.progress.badges.firstStep.title,
+      subtitle: t.progress.badges.firstStep.subtitle,
       unlocked: completedToday >= 1,
       icon: '🌱',
     },
     {
       id: 'morning-anchor',
-      title: 'Morning Anchor',
-      subtitle: 'Held a peaceful morning ritual step',
+      title: t.progress.badges.morningAnchor.title,
+      subtitle: t.progress.badges.morningAnchor.subtitle,
       unlocked: activeTasks.some((t) => t.routine === 'morning' && t.status === 'completed'),
       icon: '🌅',
     },
     {
       id: 'own-voice',
-      title: 'Your Own Voice',
-      subtitle: 'Recorded a personal voice encouragement',
+      title: t.progress.badges.ownVoice.title,
+      subtitle: t.progress.badges.ownVoice.subtitle,
       unlocked: voiceNotes.length >= 1,
       icon: '🎙️',
     },
     {
       id: 'steady-week',
-      title: 'Compassionate Rhythm',
-      subtitle: '5+ active days this week (rest honored)',
+      title: t.progress.badges.steadyWeek.title,
+      subtitle: t.progress.badges.steadyWeek.subtitle,
       unlocked: streakStats.activeDaysLast7 >= 5,
       icon: '✨',
     },
     {
       id: 'project50-momentum',
-      title: 'Project 50 Momentum',
-      subtitle: 'Showing up for Project 50 intentions',
+      title: t.progress.badges.project50Momentum.title,
+      subtitle: t.progress.badges.project50Momentum.subtitle,
       unlocked:
         preferences.project50Enabled &&
         activeTasks.some((t) => t.isProject50 && t.status === 'completed'),
@@ -187,8 +220,8 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
     },
     {
       id: 'guilt-free-joy',
-      title: 'Mindful Recharger',
-      subtitle: 'Enjoyed healthy breaks from your Dopamine Menu',
+      title: t.progress.badges.guiltFreeJoy.title,
+      subtitle: t.progress.badges.guiltFreeJoy.subtitle,
       unlocked: totalBreaksTaken >= 1,
       icon: '🍵',
     },
@@ -207,14 +240,13 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
 
         <div className="relative z-10 space-y-1.5">
           <p className="text-[11px] uppercase tracking-[0.2em] font-semibold text-[#9E6C7D]">
-            Gentle Progress & Rhythm
+            {t.progress.eyebrow}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1E2742]">
-            Look how gently you keep showing up, {preferences.name}
+            {formatMessage(t.progress.title, { name: preferences.name })}
           </h1>
           <p className="text-sm text-[#39466A]/85 max-w-xl leading-relaxed">
-            Progress here measures self-trust, never perfection. Every single step counts—and a
-            1-day grace rest never erases your streak.
+            {t.progress.subtitle}
           </p>
         </div>
 
@@ -222,51 +254,54 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         <div className="relative z-10 mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="rounded-3xl bg-white/85 border border-[#E6D8CC] p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#825364]">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#5F8B72]" /> Today’s Rhythm
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#5F8B72]" /> {t.progress.todaysRhythm}
             </div>
             <p className="font-display text-3xl font-semibold text-[#1E2742]">
               {completionPct}%
             </p>
             <p className="text-[11px] text-[#683F4E]/80">
-              {completedToday} of {eligibleToday} steps held
+              {formatMessage(t.progress.stepsHeld, {
+                completed: completedToday,
+                total: eligibleToday,
+              })}
             </p>
           </div>
 
           <div className="rounded-3xl bg-[#FCF4F6] border border-[#EED4DB] p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#825364]">
-              <Flame className="w-3.5 h-3.5 text-[#9E6C7D]" /> Compassionate Streak
+              <Flame className="w-3.5 h-3.5 text-[#9E6C7D]" /> {t.progress.compassionateStreak}
             </div>
             <p className="font-display text-3xl font-semibold text-[#1E2742]">
-              {streakStats.currentStreak} days
+              {formatMessage(t.progress.daysCount, { count: streakStats.currentStreak })}
             </p>
             <p className="text-[11px] text-[#683F4E]/80">
               {streakStats.graceDaysUsed > 0
-                ? 'Includes 1 grace rest day'
-                : '1-day grace rest buffer ready'}
+                ? t.progress.includesGraceRest
+                : t.progress.graceBufferReady}
             </p>
           </div>
 
           <div className="rounded-3xl bg-white/85 border border-[#E6D8CC] p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#825364]">
-              <Heart className="w-3.5 h-3.5 text-[#9E6C7D]" /> Steps Celebrated
+              <Heart className="w-3.5 h-3.5 text-[#9E6C7D]" /> {t.progress.stepsCelebrated}
             </div>
             <p className="font-display text-3xl font-semibold text-[#1E2742]">
               {streakStats.totalCompletedHistory}
             </p>
             <p className="text-[11px] text-[#683F4E]/80">
-              {streakStats.activeDaysLast7}/7 active days this week
+              {formatMessage(t.progress.activeDaysWeek, { count: streakStats.activeDaysLast7 })}
             </p>
           </div>
 
           <div className="rounded-3xl bg-white/85 border border-[#E6D8CC] p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#825364]">
-              <Sparkles className="w-3.5 h-3.5 text-[#9E6C7D]" /> Total Sparks
+              <Sparkles className="w-3.5 h-3.5 text-[#9E6C7D]" /> {t.progress.totalSparks}
             </div>
             <p className="font-display text-3xl font-semibold text-[#1E2742]">
               {totalSparksEarned}
             </p>
             <p className="text-[11px] text-[#683F4E]/80">
-              {sparkBalance} ready for guilt-free breaks
+              {formatMessage(t.progress.readyForBreaks, { count: sparkBalance })}
             </p>
           </div>
         </div>
@@ -278,18 +313,17 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-[#1E2742] text-[#FAF6F2] px-3 py-0.5 text-[11px] font-semibold">
-                <Sparkles className="w-3 h-3 text-[#DFB5C1]" /> Project 50 Tracker
+                <Sparkles className="w-3 h-3 text-[#DFB5C1]" /> {t.progress.p50TrackerBadge}
               </span>
               <span className="text-xs font-semibold text-[#825364]">
-                Day {preferences.project50Day} of 50 · Strict Mode
+                {formatMessage(t.progress.p50DayStrict, { day: preferences.project50Day })}
               </span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E2742] mt-1">
-              50 Consecutive Days of Self-Trust
+              {t.progress.p50Heading}
             </h2>
             <p className="text-xs text-[#683F4E]/85 max-w-xl leading-relaxed mt-0.5">
-              Strict Project 50 rule: complete all 7 rules each day to advance. If a rule is
-              missed, the counter restarts gently at Day 1—zero guilt, just a clean fresh start.
+              {t.progress.p50RuleDesc}
             </p>
           </div>
 
@@ -302,8 +336,11 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               >
                 <Check className="w-3.5 h-3.5 text-[#DFB5C1]" />
                 {preferences.project50Day < 50
-                  ? `Complete Day ${preferences.project50Day} → Day ${preferences.project50Day + 1}`
-                  : 'Celebrate Day 50 Complete!'}
+                  ? formatMessage(t.progress.p50CompleteDayBtn, {
+                      day: preferences.project50Day,
+                      nextDay: preferences.project50Day + 1,
+                    })
+                  : t.progress.p50CelebrateDay50Btn}
               </button>
             )}
 
@@ -313,7 +350,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-full bg-[#FCF4F6] border border-[#EED4DB] hover:bg-[#F7E6EA] px-3.5 py-2 text-xs font-semibold text-[#683F4E] transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Missed a Rule · Restart Day 1
+              {t.progress.p50RestartBtn}
             </button>
           </div>
         </div>
@@ -321,10 +358,17 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         {/* 50-Day Overall Journey Bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#683F4E]">
-            <span>{p50CompletedDaysCount} of 50 full days completed</span>
             <span>
-              Today’s rules: {p50CompletedToday}/{project50Rules.length}
-              {allStrictRulesDoneToday ? ' · All 7 complete!' : ''}
+              {formatMessage(t.progress.p50FullDaysCompleted, {
+                count: p50CompletedDaysCount,
+              })}
+            </span>
+            <span>
+              {formatMessage(t.progress.p50TodaysRules, {
+                done: p50CompletedToday,
+                total: project50Rules.length,
+              })}
+              {allStrictRulesDoneToday ? t.progress.p50AllCompleteBadge : ''}
             </span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-[#F3EAE2] overflow-hidden">
@@ -335,28 +379,29 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             />
           </div>
           <div className="flex items-center justify-between text-[10px] text-[#825364]/80 px-0.5">
-            <span>Day 1</span>
-            <span>Milestone 10</span>
-            <span>Halfway · 25</span>
-            <span>Milestone 40</span>
-            <span>Day 50 ✨</span>
+            <span>{t.progress.p50Milestones.day1}</span>
+            <span>{t.progress.p50Milestones.milestone10}</span>
+            <span>{t.progress.p50Milestones.halfway25}</span>
+            <span>{t.progress.p50Milestones.milestone40}</span>
+            <span>{t.progress.p50Milestones.day50}</span>
           </div>
         </div>
 
         {/* 50-Day Visual Tile Grid */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#683F4E]">
-            <span className="font-semibold">50-Day Strict Journey Grid</span>
+            <span className="font-semibold">{t.progress.p50GridTitle}</span>
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#9E6C7D]" /> All 7 Rules Done
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#9E6C7D]" /> {t.progress.p50LegendDone}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#1E2742]" /> Current Day
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#1E2742]" />{' '}
+                {t.progress.p50LegendCurrent}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm bg-white border border-[#E6D8CC]" />{' '}
-                Upcoming
+                {t.progress.p50LegendUpcoming}
               </span>
             </div>
           </div>
@@ -374,10 +419,14 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                   key={dayNum}
                   title={
                     isCurrent
-                      ? `Day ${dayNum} (Today) — ${p50CompletedToday}/${project50Rules.length} rules complete`
+                      ? formatMessage(t.progress.p50TileTodayTitle, {
+                          day: dayNum,
+                          done: p50CompletedToday,
+                          total: project50Rules.length,
+                        })
                       : isCompleted
-                        ? `Day ${dayNum} — All 7 rules completed`
-                        : `Day ${dayNum} — Upcoming`
+                        ? formatMessage(t.progress.p50TileDoneTitle, { day: dayNum })
+                        : formatMessage(t.progress.p50TileUpcomingTitle, { day: dayNum })
                   }
                   className={`aspect-square rounded-xl text-[10px] sm:text-[11px] font-semibold flex items-center justify-center transition ${
                     isCurrent && isCompleted
@@ -400,10 +449,13 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         <div className="pt-2 border-t border-[#9E6C7D]/15 space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs uppercase tracking-[0.16em] font-semibold text-[#825364]">
-              Today’s 7 Project 50 Rules (Live Synced)
+              {t.progress.p50LiveRulesHeading}
             </h3>
             <span className="text-xs font-semibold text-[#1E2742]">
-              {p50CompletedToday} / {project50Rules.length} held
+              {formatMessage(t.progress.p50RulesHeld, {
+                done: p50CompletedToday,
+                total: project50Rules.length,
+              })}
             </span>
           </div>
 
@@ -433,11 +485,15 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#825364]">
-                      <span>Rule {rule.project50RuleNumber ?? idx + 1}</span>
+                      <span>
+                        {formatMessage(t.progress.p50RuleLabel, {
+                          num: rule.project50RuleNumber ?? idx + 1,
+                        })}
+                      </span>
                       <span>·</span>
                       <span className="inline-flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" />
-                        {formatTime12h(rule.time)}
+                        {formatTime12h(rule.time, language)}
                       </span>
                     </div>
                     <p
@@ -460,19 +516,17 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
-              Your 7-Day Rhythm
+              {t.progress.rhythm7DayTitle}
             </h2>
-            <p className="text-xs text-[#825364]">
-              Soft consistency across the past week — rest days are honored, not punished
-            </p>
+            <p className="text-xs text-[#825364]">{t.progress.rhythm7DaySubtitle}</p>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-[#683F4E]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#9E6C7D]" /> Active Day
+              <span className="w-2.5 h-2.5 rounded-full bg-[#9E6C7D]" /> {t.progress.activeDay}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#EED4DB] border border-[#B98796]" />{' '}
-              Grace Rest
+              {t.progress.graceRest}
             </span>
           </div>
         </div>
@@ -481,10 +535,16 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
           {last7Days.map((day, idx) => (
             <div key={idx} className="flex flex-col items-center gap-2 h-full justify-end">
               <span className="text-[10px] font-semibold text-[#683F4E]">
-                {day.usedGraceRest ? 'Rest' : `${day.pct}%`}
+                {day.isPlaceholder
+                  ? '—'
+                  : day.usedGraceRest
+                    ? t.progress.restLabel
+                    : `${day.pct}%`}
               </span>
               <div className="w-full max-w-[44px] h-28 rounded-2xl bg-[#F3EAE2]/80 flex items-end overflow-hidden p-1">
-                {day.usedGraceRest ? (
+                {day.isPlaceholder ? (
+                  <div className="w-full h-1.5 rounded-full bg-[#E6D8CC]/70" />
+                ) : day.usedGraceRest ? (
                   <div className="w-full h-1/3 rounded-xl bg-[#F7E6EA] border border-dashed border-[#B98796] flex items-center justify-center text-[10px] text-[#825364]">
                     🕊️
                   </div>
@@ -503,7 +563,11 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               </div>
               <span
                 className={`text-[11px] font-semibold ${
-                  day.isToday ? 'text-[#1E2742]' : 'text-[#825364]'
+                  day.isToday
+                    ? 'text-[#1E2742]'
+                    : day.isPlaceholder
+                      ? 'text-[#825364]/60'
+                      : 'text-[#825364]'
                 }`}
               >
                 {day.label}
@@ -511,6 +575,10 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             </div>
           ))}
         </div>
+
+        {history.length === 0 && (
+          <p className="text-xs text-[#825364] text-center pt-1">{t.progress.day1RhythmNote}</p>
+        )}
       </section>
 
       {/* Habit Effort & Friction Insights (Compact 90-day log + Monthly Rollup) */}
@@ -520,26 +588,39 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-[#9E6C7D]" />
               <p className="text-[11px] uppercase tracking-[0.18em] font-semibold text-[#9E6C7D]">
-                Habit Effort & Friction Insights
+                {t.progress.insightsEyebrow}
               </p>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E2742] mt-0.5">
-              Which habits need a gentler setup?
+              {t.progress.insightsTitle}
             </h2>
             <p className="text-xs text-[#683F4E]/85 max-w-xl leading-relaxed mt-0.5">
-              Instead of judging missed tasks, LeadMe notices follow-through, reschedules, and
-              voice cues so you can adjust timing or add encouragement where friction shows up.
+              {t.progress.insightsSubtitle}
             </p>
           </div>
 
           <span className="self-start shrink-0 rounded-full bg-[#FAF6F2] border border-[#E6D8CC] px-3 py-1 text-[11px] font-medium text-[#683F4E]">
-            {habitReport.daysAnalyzed}d log
-            {habitReport.monthsArchived > 0 ? ` + ${habitReport.monthsArchived}m archive` : ''} ·{' '}
-            {habitReport.storageSizeKb} KB
+            {formatMessage(t.progress.logBadge, { days: habitReport.daysAnalyzed })}
+            {habitReport.monthsArchived > 0
+              ? formatMessage(t.progress.archiveBadge, { months: habitReport.monthsArchived })
+              : ''}{' '}
+            · {habitReport.storageSizeKb} KB
           </span>
         </div>
 
-        {/* Voice Cue Lift Callout */}
+        {habitReport.daysAnalyzed === 0 ? (
+          <div className="rounded-[24px] bg-[#FCF4F6]/85 border border-[#EED4DB] p-5 sm:p-6 text-center space-y-2">
+            <Sparkles className="w-5 h-5 text-[#9E6C7D] mx-auto" />
+            <p className="font-display text-xl font-semibold text-[#1E2742]">
+              {t.progress.insightsDay1Title}
+            </p>
+            <p className="text-xs text-[#683F4E]/85 max-w-lg mx-auto leading-relaxed">
+              {t.progress.insightsDay1Body}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Voice Cue Lift Callout */}
         {habitReport.voiceLift.hasEnoughData && habitReport.voiceLift.liftPoints > 0 && (
           <div className="rounded-2xl bg-[#1E2742] text-[#FAF6F2] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3">
@@ -547,11 +628,12 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                 <Volume2 className="w-4 h-4" />
               </span>
               <p className="text-xs leading-relaxed text-[#F7E6EA]">
-                <strong className="text-white">Your Voice Lift:</strong> You follow through{' '}
-                <strong className="text-[#DFB5C1]">{habitReport.voiceLift.withVoicePct}%</strong> of
-                the time when playing a voice cue versus{' '}
-                <strong>{habitReport.voiceLift.withoutVoicePct}%</strong> without one (+
-                {habitReport.voiceLift.liftPoints}% boost).
+                <strong className="text-white">{t.progress.voiceLiftPrefix}</strong>{' '}
+                {formatMessage(t.progress.voiceLiftBody, {
+                  withPct: habitReport.voiceLift.withVoicePct,
+                  withoutPct: habitReport.voiceLift.withoutVoicePct,
+                  lift: habitReport.voiceLift.liftPoints,
+                })}
               </p>
             </div>
             <button
@@ -559,7 +641,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               onClick={onOpenVoiceStudio}
               className="self-start sm:self-center shrink-0 rounded-full bg-[#FAF6F2] text-[#1E2742] hover:bg-[#F7E6EA] px-3.5 py-1.5 text-[11px] font-semibold transition"
             >
-              Record a Cue
+              {t.progress.recordCueBtn}
             </button>
           </div>
         )}
@@ -572,7 +654,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#3E6650]">
-                    <Anchor className="w-3.5 h-3.5" /> Your Easiest Anchor
+                    <Anchor className="w-3.5 h-3.5" /> {t.progress.easiestAnchor}
                   </span>
                   <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-[#3E6650]">
                     {habitReport.strongestAnchor.completionRate}%
@@ -587,11 +669,13 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
               </div>
               <div className="flex items-center gap-3 text-[11px] text-[#3E6650]/80 pt-1">
                 <span>
-                  {habitReport.strongestAnchor.completedDays}/
-                  {habitReport.strongestAnchor.trackedDays} days held
+                  {formatMessage(t.progress.daysHeld, {
+                    done: habitReport.strongestAnchor.completedDays,
+                    total: habitReport.strongestAnchor.trackedDays,
+                  })}
                 </span>
                 <span>·</span>
-                <span>{formatTime12h(habitReport.strongestAnchor.task.time)}</span>
+                <span>{formatTime12h(habitReport.strongestAnchor.task.time, language)}</span>
               </div>
             </div>
           )}
@@ -600,14 +684,16 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
           <div className="rounded-[24px] bg-[#FCF4F6] border border-[#EED4DB] p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#825364]">
-                <Sparkles className="w-3.5 h-3.5" /> Needs a Gentler Setup
+                <Sparkles className="w-3.5 h-3.5" /> {t.progress.needsGentlerSetup}
               </span>
-              <span className="text-[11px] text-[#825364]">Highest activation effort</span>
+              <span className="text-[11px] text-[#825364]">
+                {t.progress.highestActivationEffort}
+              </span>
             </div>
 
             {habitReport.needsExtraCare.length === 0 ? (
               <p className="text-xs text-[#683F4E]/85 leading-relaxed">
-                Every tracked habit is flowing smoothly right now—no high-friction spots detected.
+                {t.progress.noFrictionDetected}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -622,15 +708,23 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                           {item.task.title}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[#825364] font-medium">
-                          <span>{item.completionRate}% follow-through</span>
+                          <span>
+                            {formatMessage(t.progress.followThroughPct, {
+                              pct: item.completionRate,
+                            })}
+                          </span>
                           {item.totalShifts > 0 && (
                             <>
                               <span>·</span>
-                              <span>Shifted {item.totalShifts}x</span>
+                              <span>
+                                {formatMessage(t.progress.shiftedCount, {
+                                  count: item.totalShifts,
+                                })}
+                              </span>
                             </>
                           )}
                           <span>·</span>
-                          <span>{formatTime12h(item.task.time)}</span>
+                          <span>{formatTime12h(item.task.time, language)}</span>
                         </div>
                       </div>
 
@@ -639,7 +733,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                         onClick={() => onEditHabitTask(item.task)}
                         className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#FCF4F6] border border-[#DFB5C1] hover:bg-[#F7E6EA] px-2.5 py-1 text-[10px] font-semibold text-[#1E2742] transition"
                       >
-                        <Edit3 className="w-3 h-3" /> Adjust
+                        <Edit3 className="w-3 h-3" /> {t.progress.adjustBtn}
                       </button>
                     </div>
                     <p className="text-[11px] text-[#39466A]/85 leading-relaxed">
@@ -656,8 +750,8 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         {habitReport.allHabits.length > 0 && (
           <div className="pt-2 border-t border-[#9E6C7D]/12 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#825364]">
-              <span>All Habits (most effort needed → easiest anchor)</span>
-              <span>Consistency & Shift Friction</span>
+              <span>{t.progress.allHabitsOrder}</span>
+              <span>{t.progress.consistencyFriction}</span>
             </div>
 
             <div className="space-y-2">
@@ -674,7 +768,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                       <div className="flex items-center gap-2 text-[10px] font-semibold shrink-0">
                         {row.totalShifts > 0 && (
                           <span className="rounded-full bg-[#FCF4F6] border border-[#EED4DB] text-[#825364] px-2 py-0.5">
-                            Shifted {row.totalShifts}x
+                            {formatMessage(t.progress.shiftedCount, { count: row.totalShifts })}
                           </span>
                         )}
                         {row.voicePlays > 0 && (
@@ -704,6 +798,8 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             </div>
           </div>
         )}
+          </>
+        )}
       </section>
 
       {/* Small Achievements Celebrated */}
@@ -712,11 +808,14 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
           <div className="flex items-center gap-2">
             <Award className="w-5 h-5 text-[#9E6C7D]" />
             <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
-              Small Wins Celebrated
+              {t.progress.smallWinsTitle}
             </h2>
           </div>
           <span className="text-xs font-semibold text-[#825364]">
-            {unlockedCount} of {badges.length} glowing
+            {formatMessage(t.progress.badgesGlowing, {
+              unlocked: unlockedCount,
+              total: badges.length,
+            })}
           </span>
         </div>
 
@@ -748,11 +847,47 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Companion Audio & Preferences */}
+      {/* Companion Audio & Settings */}
       <section className="glass-card rounded-[26px] p-5 space-y-4">
-        <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
-          Companion Preferences
-        </h2>
+        <h2 className="font-display text-2xl font-semibold text-[#1E2742]">{t.settings.title}</h2>
+
+        {/* Language Segmented Selector (EN | 简 | 繁) */}
+        <div className="rounded-2xl bg-white/85 border border-[#E6D8CC] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Globe className="w-4 h-4 text-[#9E6C7D] shrink-0" />
+            <div>
+              <p className="text-xs font-semibold text-[#1E2742]">{t.settings.languageTitle}</p>
+              <p className="text-[11px] text-[#825364]">{t.settings.languageSubtitle}</p>
+            </div>
+          </div>
+
+          <div
+            className="inline-flex items-center rounded-full bg-[#FCF4F6] border border-[#EED4DB] p-1 self-start sm:self-center"
+            role="group"
+            aria-label={t.settings.languageTitle}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => onChangeLanguage(opt.code)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-[#1E2742] text-[#FAF6F2] shadow-sm'
+                      : 'text-[#683F4E] hover:bg-white/75'
+                  }`}
+                >
+                  <span>{opt.shortLabel}</span>
+                  <span className={`text-[10px] ${active ? 'text-[#DFB5C1]' : 'text-[#825364]'}`}>
+                    {opt.nativeLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
@@ -763,8 +898,8 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             <div className="flex items-center gap-2.5">
               <Volume2 className="w-4 h-4 text-[#9E6C7D]" />
               <div>
-                <p className="text-xs font-semibold text-[#1E2742]">Soft Harmonic Chimes</p>
-                <p className="text-[11px] text-[#825364]">Gentle bell before voice cues</p>
+                <p className="text-xs font-semibold text-[#1E2742]">{t.settings.chimesTitle}</p>
+                <p className="text-[11px] text-[#825364]">{t.settings.chimesSubtitle}</p>
               </div>
             </div>
             <span
@@ -774,7 +909,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                   : 'bg-[#F3EAE2] text-[#825364]'
               }`}
             >
-              {preferences.chimeEnabled ? 'On' : 'Off'}
+              {preferences.chimeEnabled ? t.common.on : t.common.off}
             </span>
           </button>
 
@@ -786,8 +921,10 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
             <div className="flex items-center gap-2.5">
               <Bell className="w-4 h-4 text-[#9E6C7D]" />
               <div>
-                <p className="text-xs font-semibold text-[#1E2742]">Background Notifications</p>
-                <p className="text-[11px] text-[#825364]">Gentle alert when tab is minimized</p>
+                <p className="text-xs font-semibold text-[#1E2742]">
+                  {t.settings.notificationsTitle}
+                </p>
+                <p className="text-[11px] text-[#825364]">{t.settings.notificationsSubtitle}</p>
               </div>
             </div>
             <span
@@ -797,27 +934,76 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                   : 'bg-[#F3EAE2] text-[#825364]'
               }`}
             >
-              {preferences.notificationsEnabled ? 'On' : 'Off'}
+              {preferences.notificationsEnabled ? t.common.on : t.common.off}
             </span>
           </button>
         </div>
 
-        <div className="pt-2 border-t border-[#9E6C7D]/12 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-[#683F4E]">
-            <Mic className="w-4 h-4 text-[#9E6C7D]" />
-            <span>
-              Planner stored in <strong>localStorage</strong> · Voice recordings stored privately
-              in <strong>IndexedDB</strong>
-            </span>
+        <div className="pt-2 border-t border-[#9E6C7D]/12 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#683F4E]">
+              <Mic className="w-4 h-4 text-[#9E6C7D] shrink-0" />
+              <span>
+                {t.settings.storageNotePrefix} <strong>localStorage</strong>{' '}
+                {t.settings.storageNoteMiddle} <strong>IndexedDB</strong>
+                {t.settings.storageNoteSuffix}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onResetSampleData}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6D8CC] hover:bg-[#FCF4F6] px-3.5 py-1.5 text-xs font-semibold text-[#825364] transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> {t.settings.restoreSampleDay}
+              </button>
+
+              {!confirmResetAll && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetAll(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#FCF4F6] border border-[#DFB5C1] hover:bg-[#F7E6EA] px-3.5 py-1.5 text-xs font-semibold text-[#825364] transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> {t.settings.resetAllDataBtn}
+                </button>
+              )}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onResetSampleData}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6D8CC] hover:bg-[#FCF4F6] px-3.5 py-1.5 text-xs font-semibold text-[#825364] transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Restore Sample Day
-          </button>
+          {confirmResetAll && (
+            <div className="rounded-2xl bg-[#FCF4F6] border border-[#DFB5C1] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-[#683F4E] leading-relaxed">
+                {t.settings.resetAllConfirmPrompt}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isResettingAll}
+                  onClick={() => setConfirmResetAll(false)}
+                  className="rounded-full bg-white border border-[#E6D8CC] hover:bg-[#FAF6F2] px-3.5 py-1.5 text-xs font-semibold text-[#683F4E] transition"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={isResettingAll}
+                  onClick={async () => {
+                    setIsResettingAll(true);
+                    try {
+                      await onResetAllData();
+                      setConfirmResetAll(false);
+                    } finally {
+                      setIsResettingAll(false);
+                    }
+                  }}
+                  className="rounded-full bg-[#825364] hover:bg-[#683F4E] disabled:opacity-60 text-white px-4 py-1.5 text-xs font-semibold transition"
+                >
+                  {t.settings.resetAllConfirmBtn}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </div>

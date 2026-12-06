@@ -108,4 +108,21 @@ export const voiceVaultService = {
       }
     });
   },
+
+  async clearAll(): Promise<void> {
+    memoryFallback.clear();
+    const db = await openVaultDb();
+    if (!db) return;
+
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  },
 };

@@ -1,6 +1,8 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Check, Feather, Sparkles, Volume2, X } from 'lucide-react';
+import type { AppLanguage } from '../types/leadme';
+import { getTranslations } from '../i18n/translations';
 
 export interface ToastNotice {
   id: string;
@@ -14,13 +16,16 @@ export interface ToastNotice {
 
 interface ReinforcementToastProps {
   notice: ToastNotice | null;
+  language: AppLanguage;
   onDismiss: () => void;
 }
 
 export const ReinforcementToast: React.FC<ReinforcementToastProps> = ({
   notice,
+  language,
   onDismiss,
 }) => {
+  const t = getTranslations(language);
   return (
     <AnimatePresence>
       {notice && (
@@ -64,7 +69,7 @@ export const ReinforcementToast: React.FC<ReinforcementToastProps> = ({
                 <p className="text-xs font-bold tracking-wide">{notice.title}</p>
                 {notice.sparksDelta && notice.sparksDelta > 0 && (
                   <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F7E6EA] text-[#683F4E] px-2 py-0.5 text-[10px] font-bold">
-                    <Sparkles className="w-2.5 h-2.5" />+{notice.sparksDelta} sparks
+                    <Sparkles className="w-2.5 h-2.5" />+{notice.sparksDelta} {t.common.sparksUnit}
                   </span>
                 )}
               </div>
@@ -98,7 +103,7 @@ export const ReinforcementToast: React.FC<ReinforcementToastProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Dismiss notification"
+              aria-label={t.toast.dismissAria}
               className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ${
                 notice.variant === 'reminder'
                   ? 'hover:bg-white/10 text-[#DFB5C1]'
