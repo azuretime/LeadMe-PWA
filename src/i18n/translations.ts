@@ -271,6 +271,10 @@ export interface TranslationBundle {
     hearEncouragementTitle: string;
     defaultNewDesc: string;
     defaultNewVoice: string;
+    editItem: string;
+    updateItem: string;
+    deleteItem: string;
+    voiceCueLabel: string;
   };
   progress: {
     eyebrow: string;
@@ -722,6 +726,10 @@ export const translations: Record<AppLanguage, TranslationBundle> = {
       defaultNewDesc: 'A mindful, feel-good break chosen intentionally by you.',
       defaultNewVoice:
         'I earned this warm pause. Enjoying {title} refills my energy with zero guilt.',
+      editItem: 'Edit Menu Item',
+      updateItem: 'Save Changes',
+      deleteItem: 'Remove',
+      voiceCueLabel: 'Voice encouragement',
     },
     progress: {
       eyebrow: 'Gentle Progress & Rhythm',
@@ -1185,6 +1193,10 @@ export const translations: Record<AppLanguage, TranslationBundle> = {
       hearEncouragementTitle: '收听语音鼓励',
       defaultNewDesc: '你为自己精心挑选的一段放松与滋养时光。',
       defaultNewVoice: '这段温暖的休息是我应得的。好好享受“{title}”，零负罪感地把能量补回来。',
+      editItem: '编辑菜单项目',
+      updateItem: '保存修改',
+      deleteItem: '移除',
+      voiceCueLabel: '语音鼓励语',
     },
     progress: {
       eyebrow: '温柔成长与日常节律',
@@ -1211,7 +1223,7 @@ export const translations: Record<AppLanguage, TranslationBundle> = {
       p50RestartBtn: '漏了一项 · 从第 1 天重启',
       p50FullDaysCompleted: '已完整达成 {count} / 50 天',
       p50TodaysRules: '今日规则：{done}/{total}',
-      p50AllCompleteBadge: ' · 7 项已全部完成！',
+      p50AllCompleteBadge: ' · {total} 项已全部完成！',
       p50Milestones: {
         day1: '第 1 天',
         milestone10: '里程碑 10',
@@ -1645,6 +1657,10 @@ export const translations: Record<AppLanguage, TranslationBundle> = {
       hearEncouragementTitle: '收聽語音鼓勵',
       defaultNewDesc: '你為自己精心挑選的一段放鬆與滋養時光。',
       defaultNewVoice: '這段溫暖的休息是我應得的。好好享受「{title}」，零負罪感地把能量補回來。',
+      editItem: '編輯選單項目',
+      updateItem: '儲存變更',
+      deleteItem: '移除',
+      voiceCueLabel: '語音鼓勵語',
     },
     progress: {
       eyebrow: '溫柔成長與日常節律',
@@ -1671,7 +1687,7 @@ export const translations: Record<AppLanguage, TranslationBundle> = {
       p50RestartBtn: '漏了一項 · 從第 1 天重啟',
       p50FullDaysCompleted: '已完整達成 {count} / 50 天',
       p50TodaysRules: '今日規則：{done}/{total}',
-      p50AllCompleteBadge: ' · 7 項已全部完成！',
+      p50AllCompleteBadge: ' · {total} 項已全部完成！',
       p50Milestones: {
         day1: '第 1 天',
         milestone10: '里程碑 10',

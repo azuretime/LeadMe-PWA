@@ -121,6 +121,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
           mimeType,
           transcript: transcript.trim() || undefined,
           hasAudioBlob: true,
+          taskId: attachTaskId || undefined,
         };
         await onSaveVoiceNote(meta, blob);
         if (attachTaskId) {
@@ -192,6 +193,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
         mimeType: file.type || 'audio/mpeg',
         transcript: transcript.trim() || undefined,
         hasAudioBlob: true,
+        taskId: attachTaskId || undefined,
       };
 
       await onSaveVoiceNote(meta, file);
@@ -400,10 +402,12 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             <p className="text-xs text-[#825364]">{t.voiceStudio.vaultSubtitle}</p>
           </div>
           <span className="rounded-full bg-white/80 border border-[#E6D8CC] px-3 py-1 text-xs font-semibold text-[#683F4E]">
-            {voiceNotes.length}{' '}
-            {voiceNotes.length === 1
-              ? t.voiceStudio.recordingSingular
-              : t.voiceStudio.recordingPlural}
+            {formatMessage(
+              voiceNotes.length === 1
+                ? t.voiceStudio.recordingSingular
+                : t.voiceStudio.recordingPlural,
+              { count: voiceNotes.length }
+            )}
           </span>
         </div>
 
@@ -503,8 +507,9 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                             key={lt.id}
                             className="inline-flex items-center gap-1 rounded-full bg-[#EAF2EC] text-[#3E6650] px-2.5 py-0.5 text-[10px] font-semibold"
                           >
-                            {t.voiceStudio.linkedPrefix} {lt.title.slice(0, 26)}
-                            {lt.title.length > 26 ? '…' : ''}
+                            {formatMessage(t.voiceStudio.linkedPrefix, {
+                              title: `${lt.title.slice(0, 26)}${lt.title.length > 26 ? '…' : ''}`,
+                            })}
                           </span>
                         ))}
                       </div>

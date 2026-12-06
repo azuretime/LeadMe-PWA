@@ -64,6 +64,8 @@ export interface VoiceNoteMeta {
   transcript?: string;
   /** Whether this audio actually has a recorded blob stored in IndexedDB */
   hasAudioBlob: boolean;
+  /** Optional task id this voice note was recorded/imported for */
+  taskId?: string;
 }
 
 export type DopamineTier = 'appetizer' | 'main' | 'side' | 'treat';

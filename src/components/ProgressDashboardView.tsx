@@ -368,7 +368,11 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                 done: p50CompletedToday,
                 total: project50Rules.length,
               })}
-              {allStrictRulesDoneToday ? t.progress.p50AllCompleteBadge : ''}
+              {allStrictRulesDoneToday
+                ? formatMessage(t.progress.p50AllCompleteBadge, {
+                    total: project50Rules.length,
+                  })
+                : ''}
             </span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-[#F3EAE2] overflow-hidden">
@@ -671,7 +675,7 @@ export const ProgressDashboardView: React.FC<ProgressDashboardViewProps> = ({
                 <span>
                   {formatMessage(t.progress.daysHeld, {
                     done: habitReport.strongestAnchor.completedDays,
-                    total: habitReport.strongestAnchor.trackedDays,
+                    tracked: habitReport.strongestAnchor.trackedDays,
                   })}
                 </span>
                 <span>·</span>

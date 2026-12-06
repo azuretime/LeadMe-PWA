@@ -3,11 +3,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarPlus,
   Coffee,
+  Pencil,
   Play,
   Plus,
   Sparkles,
   Square,
   Timer,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -23,6 +25,8 @@ interface DopamineMenuViewProps {
   language: AppLanguage;
   onEnjoyItem: (item: DopamineItem) => void;
   onAddItem: (item: DopamineItem) => void;
+  onUpdateItem: (item: DopamineItem) => void;
+  onDeleteItem: (itemId: string) => void;
   onScheduleItemToday: (item: DopamineItem) => void;
 }
 
@@ -33,6 +37,8 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
   language,
   onEnjoyItem,
   onAddItem,
+  onUpdateItem,
+  onDeleteItem,
   onScheduleItemToday,
 }) => {
   const t = getTranslations(language);
@@ -47,6 +53,15 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
   const [newDuration, setNewDuration] = useState(5);
   const [newSparkCost, setNewSparkCost] = useState(10);
   const [newEmoji, setNewEmoji] = useState('🌸');
+
+  const [editingItem, setEditingItem] = useState<DopamineItem | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editTier, setEditTier] = useState<DopamineTier>('appetizer');
+  const [editDuration, setEditDuration] = useState(5);
+  const [editSparkCost, setEditSparkCost] = useState(10);
+  const [editEmoji, setEditEmoji] = useState('🌸');
+  const [editVoice, setEditVoice] = useState('');
 
   useEffect(() => {
     if (!isTimerRunning || secondsLeft <= 0) return;
@@ -92,6 +107,52 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
     setNewTitle('');
     setNewDesc('');
     setShowAddForm(false);
+  };
+
+  const openEditModal = (item: DopamineItem) => {
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditDesc(item.description);
+    setEditTier(item.tier);
+    setEditDuration(item.durationMinutes);
+    setEditSparkCost(item.sparkCost);
+    setEditEmoji(item.emoji);
+    setEditVoice(item.voiceEncouragement);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || !editTitle.trim()) return;
+    const trimmedTitle = editTitle.trim();
+    const parsedSpark = Number(editSparkCost);
+    const updated: DopamineItem = {
+      ...editingItem,
+      title: trimmedTitle,
+      description: editDesc.trim() || t.dopamine.defaultNewDesc,
+      tier: editTier,
+      durationMinutes: Math.max(1, Number(editDuration) || 5),
+      sparkCost: Math.max(0, Number.isFinite(parsedSpark) ? parsedSpark : 0),
+      emoji: editEmoji.trim() || '🌸',
+      voiceEncouragement:
+        editVoice.trim() ||
+        formatMessage(t.dopamine.defaultNewVoice, { title: trimmedTitle }),
+    };
+    onUpdateItem(updated);
+    if (activeBreak?.id === updated.id) {
+      setActiveBreak(updated);
+    }
+    setEditingItem(null);
+  };
+
+  const handleDeleteEdit = () => {
+    if (!editingItem) return;
+    onDeleteItem(editingItem.id);
+    if (activeBreak?.id === editingItem.id) {
+      setActiveBreak(null);
+      setIsTimerRunning(false);
+      audioEngine.stopAllPlayback();
+    }
+    setEditingItem(null);
   };
 
   return (
@@ -313,7 +374,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                             </h3>
                             <p className="text-[11px] text-[#825364]">
                               {formatMessage(t.dopamine.durationAndEnjoyed, {
-                                minutes: item.durationMinutes,
+                                min: item.durationMinutes,
                                 count: item.timesEnjoyed,
                               })}
                             </p>
@@ -328,7 +389,7 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                           }`}
                         >
                           <Sparkles className="w-3 h-3" />
-                          {formatMessage(t.dopamine.sparksCost, { cost: item.sparkCost })}
+                          {formatMessage(t.dopamine.sparksCost, { count: item.sparkCost })}
                         </span>
                       </div>
 
@@ -357,16 +418,28 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
                         <CalendarPlus className="w-3.5 h-3.5" /> {t.dopamine.addToTimeline}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          audioEngine.speakText(item.voiceEncouragement, 1.0, undefined, language)
-                        }
-                        title={t.dopamine.hearEncouragementTitle}
-                        className="ml-auto w-8 h-8 rounded-full bg-[#FCF4F6] text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          title={t.dopamine.editItem}
+                          aria-label={t.dopamine.editItem}
+                          className="w-8 h-8 rounded-full bg-[#FCF4F6] text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            audioEngine.speakText(item.voiceEncouragement, 1.0, undefined, language)
+                          }
+                          title={t.dopamine.hearEncouragementTitle}
+                          aria-label={t.dopamine.hearEncouragementTitle}
+                          className="w-8 h-8 rounded-full bg-[#FCF4F6] text-[#825364] hover:bg-[#F7E6EA] flex items-center justify-center transition"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -375,6 +448,144 @@ export const DopamineMenuView: React.FC<DopamineMenuViewProps> = ({
           </section>
         );
       })}
+      {/* Edit Dopamine Menu Item Modal */}
+      <AnimatePresence>
+        {editingItem && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setEditingItem(null)}
+            className="fixed inset-0 z-50 bg-[#1E2742]/35 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.form
+              initial={{ opacity: 0, y: 24, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.98 }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleSaveEdit}
+              className="w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#FAF6F2] border border-[#E6D8CC] p-5 pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.75rem))] sm:p-6 shadow-2xl space-y-4 max-h-[88dvh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-2xl font-semibold text-[#1E2742]">
+                  {t.dopamine.editItem}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  aria-label={t.common.close}
+                  className="w-8 h-8 rounded-full bg-white border border-[#E6D8CC] text-[#683F4E] hover:bg-[#FCF4F6] flex items-center justify-center transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder={t.dopamine.newTitlePlaceholder}
+                  className="rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    value={editTier}
+                    onChange={(e) => setEditTier(e.target.value as DopamineTier)}
+                    className="col-span-2 min-w-0 w-full max-w-full truncate rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
+                  >
+                    {(['appetizer', 'main', 'side', 'treat'] as DopamineTier[]).map((tierKey) => (
+                      <option key={tierKey} value={tierKey}>
+                        {t.dopamine.tiers[tierKey].optionLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={editEmoji}
+                    onChange={(e) => setEditEmoji(e.target.value)}
+                    maxLength={2}
+                    aria-label={t.dopamine.emojiAria}
+                    className="rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-center text-sm"
+                  />
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                placeholder={t.dopamine.newDescPlaceholder}
+                className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={editDuration}
+                  onChange={(e) => setEditDuration(Number(e.target.value))}
+                  className="w-20 rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
+                  title={t.common.minutesUnit}
+                />
+                <span className="text-[11px] text-[#825364]">{t.common.minutesUnit}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  step={5}
+                  value={editSparkCost}
+                  onChange={(e) => setEditSparkCost(Number(e.target.value))}
+                  className="w-20 rounded-2xl bg-white border border-[#E6D8CC] px-3 py-2.5 text-xs text-[#1E2742]"
+                  title={t.common.sparksUnit}
+                />
+                <span className="text-[11px] text-[#825364]">{t.common.sparksUnit}</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#825364]">
+                  {t.dopamine.voiceCueLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  value={editVoice}
+                  onChange={(e) => setEditVoice(e.target.value)}
+                  className="w-full rounded-2xl bg-white border border-[#E6D8CC] px-3.5 py-2.5 text-xs text-[#1E2742] focus:outline-none focus:border-[#9E6C7D]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 pb-2 border-t border-[#9E6C7D]/15">
+                <button
+                  type="button"
+                  onClick={handleDeleteEdit}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#FCF4F6] border border-[#EED4DB] hover:bg-[#F7E6EA] text-[#825364] px-3.5 py-2 text-xs font-semibold transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {t.dopamine.deleteItem}
+                </button>
+
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(null)}
+                    className="rounded-full bg-white border border-[#E6D8CC] hover:bg-[#FCF4F6] text-[#683F4E] px-4 py-2 text-xs font-semibold transition"
+                  >
+                    {t.common.cancel}
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-full bg-[#1E2742] hover:bg-[#293452] text-[#FAF6F2] px-4 py-2 text-xs font-semibold transition"
+                  >
+                    {t.dopamine.updateItem}
+                  </button>
+                </div>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

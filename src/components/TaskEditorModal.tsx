@@ -182,6 +182,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
           mimeType,
           transcript: voiceScript.trim() || undefined,
           hasAudioBlob: true,
+          taskId: task?.id,
         };
         await onQuickRecordSaved(meta, blob);
         setVoiceNoteId(id);
@@ -276,7 +277,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.98 }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="relative w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-[#FDFBF9] border border-[#9E6C7D]/20 shadow-2xl p-5 sm:p-6"
+            className="relative w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-[#FDFBF9] border border-[#9E6C7D]/20 shadow-2xl p-5 pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.75rem))] sm:p-6"
           >
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -564,7 +565,7 @@ export const TaskEditorModal: React.FC<TaskEditorModalProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 pb-2 border-t border-[#9E6C7D]/15">
                 {task && onDelete ? (
                   <button
                     type="button"

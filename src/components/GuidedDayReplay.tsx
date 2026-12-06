@@ -337,7 +337,7 @@ export const GuidedDayReplay: React.FC<GuidedDayReplayProps> = ({
                             }`}
                           >
                             {formatMessage(t.guidedReplay.durationMin, {
-                              minutes: task.durationMinutes,
+                              min: task.durationMinutes,
                             })}
                           </span>
                           {task.voiceNoteId && (

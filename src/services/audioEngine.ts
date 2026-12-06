@@ -4,7 +4,7 @@ import type { AppLanguage, DailyTask } from '../types/leadme';
 import { formatSpokenTime } from '../utils/time';
 import { voiceVaultService } from './voiceVaultService';
 
-export type SpeechLanguage = 'en-US' | 'zh-CN' | 'zh-TW';
+export type SpeechLanguage = 'en-GB' | 'zh-CN';
 
 /**
  * LeadMe Audio Engine
@@ -28,9 +28,9 @@ class LeadMeAudioEngine {
   private recordedChunks: Blob[] = [];
   private analyser: AnalyserNode | null = null;
   private levelRafId: number | null = null;
-  private defaultLanguage: SpeechLanguage = 'en-US';
+  private defaultLanguage: SpeechLanguage = 'en-GB';
 
-  /** Set the default speech synthesis language ('en-US', 'zh-CN', 'zh-TW', or 'en') */
+  /** Set the default speech synthesis language ('en-GB', 'zh-CN', 'zh-TW', or 'en') */
   setLanguage(lang?: string): void {
     this.defaultLanguage = this.normalizeLanguage(lang);
   }
@@ -38,18 +38,17 @@ class LeadMeAudioEngine {
   private normalizeLanguage(lang?: string): SpeechLanguage {
     if (!lang) return this.defaultLanguage;
     const normalized = lang.trim().toLowerCase().replace('_', '-');
-    if (normalized === 'zh-tw' || normalized === 'zh-hant' || normalized.startsWith('zh-tw')) {
-      return 'zh-TW';
-    }
     if (
       normalized === 'zh-cn' ||
+      normalized === 'zh-tw' ||
       normalized === 'zh-hans' ||
+      normalized === 'zh-hant' ||
       normalized === 'zh' ||
-      normalized.startsWith('zh-cn')
+      normalized.startsWith('zh-')
     ) {
       return 'zh-CN';
     }
-    return 'en-US';
+    return 'en-GB';
   }
 
   /** Unlock Web Audio + Speech Synthesis inside a user gesture (required by mobile/desktop browsers) */
@@ -148,19 +147,14 @@ class LeadMeAudioEngine {
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
 
-    if (lang === 'zh-TW' || lang === 'zh-CN') {
+    if (lang === 'zh-CN') {
       const zhVoices = voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('zh'));
       const exactMatches = zhVoices.filter((v) => {
         const vLang = v.lang.toLowerCase().replace('_', '-');
-        return lang === 'zh-TW'
-          ? vLang.startsWith('zh-tw') || vLang.startsWith('zh-hant')
-          : vLang.startsWith('zh-cn') || vLang.startsWith('zh-hans');
+        return vLang.startsWith('zh-cn') || vLang.startsWith('zh-hans');
       });
       const pool = exactMatches.length > 0 ? exactMatches : zhVoices.length > 0 ? zhVoices : voices;
-      const zhPreferred =
-        lang === 'zh-TW'
-          ? ['hsiaochen', 'yating', 'meijia', 'natural', 'online', 'google']
-          : ['xiaoxiao', 'yunxi', 'tingting', 'huihui', 'natural', 'online', 'google'];
+      const zhPreferred = ['xiaoxiao', 'yunxi', 'tingting', 'huihui', 'natural', 'online', 'google'];
 
       for (const pattern of zhPreferred) {
         const match = pool.find(
@@ -171,51 +165,63 @@ class LeadMeAudioEngine {
       return pool.find((v) => !v.name.toLowerCase().includes('espeak')) ?? pool[0] ?? voices[0];
     }
 
-    // Prioritize natural/neural warm female English voices over legacy robotic voices
+    // Prioritize warm British English female voices, filtering out male/robotic voices
     const preferredPatterns = [
+      'google uk english female',
+      'sonia online',
+      'libby online',
+      'serena',
+      'kate',
+      'martha',
+      'hazel',
+      'sonia',
+      'libby',
+      'en-gb',
+      'british',
+      'natural',
       'ava online',
       'emma online',
       'aria online',
       'jenny online',
-      'sonia online',
-      'libby online',
-      'natural',
-      'google uk english female',
-      'google us english',
       'samantha',
-      'serena',
       'karen',
       'moira',
       'tessa',
       'fiona',
-      'sfg',
-      'tpf',
-      'aria',
-      'jenny',
-      'ava',
-      'emma',
       'female',
     ];
 
-    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    const pool = enVoices.length > 0 ? enVoices : voices;
+    const excludedSubstrings = ['espeak', 'daniel', 'george', 'ryan', 'david', 'mark'];
+    const isAllowedVoice = (v: SpeechSynthesisVoice) => {
+      const name = v.name.toLowerCase();
+      if (/\bmale\b/.test(name)) return false;
+      return !excludedSubstrings.some((ex) => name.includes(ex));
+    };
 
-    for (const pattern of preferredPatterns) {
-      const match = pool.find(
-        (v) =>
-          v.name.toLowerCase().includes(pattern) &&
-          !v.name.toLowerCase().includes('espeak') &&
-          !v.name.toLowerCase().includes('david') &&
-          !v.name.toLowerCase().includes('mark') &&
-          !v.name.toLowerCase().includes('male')
-      );
-      if (match) return match;
+    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+    const enGbVoices = enVoices.filter((v) =>
+      v.lang.toLowerCase().replace('_', '-').startsWith('en-gb')
+    );
+    const searchPools =
+      enGbVoices.length > 0
+        ? [enGbVoices, enVoices]
+        : [enVoices.length > 0 ? enVoices : voices];
+
+    for (const pool of searchPools) {
+      for (const pattern of preferredPatterns) {
+        const match = pool.find(
+          (v) => v.name.toLowerCase().includes(pattern) && isAllowedVoice(v)
+        );
+        if (match) return match;
+      }
     }
 
-    // Fallback to any non-robotic English voice before legacy Zira
+    // Fallback to any non-robotic allowed British/English voice before legacy Zira
+    const fallbackPool = enGbVoices.length > 0 ? enGbVoices : enVoices.length > 0 ? enVoices : voices;
     return (
-      pool.find((v) => !v.name.toLowerCase().includes('zira')) ??
-      pool[0] ??
+      fallbackPool.find((v) => isAllowedVoice(v) && !v.name.toLowerCase().includes('zira')) ??
+      enVoices.find((v) => isAllowedVoice(v) && !v.name.toLowerCase().includes('zira')) ??
+      fallbackPool[0] ??
       voices[0]
     );
   }
@@ -408,8 +414,13 @@ class LeadMeAudioEngine {
     }
 
     if (options.includeTimeIntro) {
-      const speechLang = this.normalizeLanguage(options.lang);
-      const appLang: AppLanguage = speechLang === 'en-US' ? 'en' : speechLang;
+      const rawLang = (options.lang ?? this.defaultLanguage).trim().toLowerCase().replace('_', '-');
+      const appLang: AppLanguage =
+        rawLang === 'zh-tw' || rawLang === 'zh-hant' || rawLang.startsWith('zh-tw')
+          ? 'zh-TW'
+          : this.normalizeLanguage(options.lang) === 'zh-CN'
+            ? 'zh-CN'
+            : 'en';
       const spokenIntro = `${formatSpokenTime(task.time, appLang)}. ${task.title}.`;
       await this.speakText(spokenIntro, Math.min(1.4, rate + 0.05), signal, options.lang);
       if (signal?.aborted) return;

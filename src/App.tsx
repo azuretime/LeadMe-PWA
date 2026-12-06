@@ -445,10 +445,48 @@ export default function App() {
 
   const handleSaveVoiceNote = async (meta: VoiceNoteMeta, blob: Blob) => {
     await voiceVaultService.saveBlob(meta.id, blob);
+
+    const idsToDelete: string[] = [];
+    if (meta.taskId) {
+      const targetTask = state.tasks.find((t) => t.id === meta.taskId);
+      const taskTitle = targetTask?.title.trim();
+
+      const isForTask = (vn: VoiceNoteMeta): boolean => {
+        if (vn.taskId === meta.taskId) return true;
+        if (!vn.taskId && taskTitle) {
+          return (
+            vn.title.startsWith(`For: ${taskTitle}`) ||
+            vn.title.startsWith(`为：${taskTitle}`) ||
+            vn.title.startsWith(`為：${taskTitle}`)
+          );
+        }
+        return false;
+      };
+
+      const matching = [meta, ...state.voiceNotes].filter(isForTask);
+      for (const oldNote of matching.slice(2)) {
+        idsToDelete.push(oldNote.id);
+      }
+    }
+
+    const obsoleteSet = new Set(idsToDelete);
+
     setState((prev) => ({
       ...prev,
-      voiceNotes: [meta, ...prev.voiceNotes],
+      voiceNotes: [meta, ...prev.voiceNotes].filter((vn) => !obsoleteSet.has(vn.id)),
+      tasks:
+        obsoleteSet.size > 0
+          ? prev.tasks.map((t) =>
+              t.voiceNoteId && obsoleteSet.has(t.voiceNoteId)
+                ? { ...t, voiceNoteId: undefined }
+                : t
+            )
+          : prev.tasks,
     }));
+
+    for (const oldId of idsToDelete) {
+      await voiceVaultService.deleteBlob(oldId).catch(() => {});
+    }
   };
 
   const handleDeleteVoiceNote = async (voiceId: string) => {
@@ -863,7 +901,7 @@ export default function App() {
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 pt-safe pb-3 px-4 bg-[#FDFBF9]/95 backdrop-blur-xl border-b border-[#9E6C7D]/16 flex items-center justify-between">
+      <header className="lg:hidden fixed top-0 inset-x-0 z-30 pt-safe pb-3 px-4 bg-[#FDFBF9]/95 backdrop-blur-xl border-b border-[#9E6C7D]/16 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/icons/icon.svg" alt="LeadMe" className="w-8 h-8 rounded-xl" />
           <div>
@@ -919,7 +957,7 @@ export default function App() {
       </header>
 
       {/* Main Content Stage */}
-      <main className="flex-1 lg:pl-72">
+      <main className="flex-1 pt-[4.5rem] lg:pt-0 lg:pl-72">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-8 pb-28 lg:pb-12">
           <AnimatePresence mode="wait">
             <motion.div
@@ -1004,6 +1042,20 @@ export default function App() {
                     setState((prev) => ({
                       ...prev,
                       dopamineMenu: [item, ...prev.dopamineMenu],
+                    }))
+                  }
+                  onUpdateItem={(updatedItem) =>
+                    setState((prev) => ({
+                      ...prev,
+                      dopamineMenu: prev.dopamineMenu.map((d) =>
+                        d.id === updatedItem.id ? updatedItem : d
+                      ),
+                    }))
+                  }
+                  onDeleteItem={(itemId) =>
+                    setState((prev) => ({
+                      ...prev,
+                      dopamineMenu: prev.dopamineMenu.filter((d) => d.id !== itemId),
                     }))
                   }
                   onScheduleItemToday={handleScheduleDopamineToday}
